@@ -16,18 +16,23 @@ const loginUser = async () => {
     const response = await axios.post('/api/login/', {
       email: email.value,
       password: password.value
-    })
-    console.log('Kirjautuminen onnistui:', response.data)
-    //Expiry ei salee toimi :) (skill issue)
-    document.cookie = 'Authorization='+response.data.token+'; Expires='+response.data.expiry+';'
-    console.log(document.cookie.split("; ").find((row) => row.startsWith("Authorization="))?.split("=")[1])
+    });
+    console.log('Kirjautuminen onnistui:', response.data);
+    setCookie("Authorization", response.data.token, 180);
     store.isLoggedIn = true
     email.value = ''
     password.value = ''
-    closeOverlay()
+    closeOverlay();
   } catch (error) {
     console.error('Kirjautumisvirhe:', error)
   }
+}
+// Tehdään keksi, jossa tokeni millä estetään automaatti uloskirjaus
+function setCookie(cname, cvalue, exdays) {
+  const d = new Date();
+  d.setDate(d.getDate() + exdays);
+  let expires = "Expires="+ d.toUTCString();
+  document.cookie = cname + "=" + cvalue + ";" + expires + "; path=/";
 }
 
 const openOverlay = () => {
