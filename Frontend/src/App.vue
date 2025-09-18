@@ -5,7 +5,6 @@ import TuniFooter from './components/Footer.vue';
 import Alert from './components/Alert.vue';
 import { onMounted } from 'vue';
 import { useDataStore } from '@/stores/data';
-import closeOverlay from './components/LoginOverlay.vue';
 import axios from 'axios';
 
 const dataStore = useDataStore()
