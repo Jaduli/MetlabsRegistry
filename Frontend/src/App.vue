@@ -9,7 +9,7 @@ import axios from 'axios';
 
 const dataStore = useDataStore()
 
-// Kannattaa tehä varmaan oma tiedosto näille myöhemmin
+// These should have their own file later on?
 function getCookie(name) {
   const cookies = document.cookie.split(';');
   for (const cookie of cookies) {
@@ -40,7 +40,7 @@ async function checkLogingStatus() {
     document.cookie = "Authorization=; Max-age=0";
   }
 }
-//Ylläolevat on keksijuttuja. Ei oo mikää hirveen secure kun on token säilössä clientside.
+// Above are cookie things for auto log  in. Not very secure since token is kept clientside.
 
 onMounted(() => {
   dataStore.fetchData()

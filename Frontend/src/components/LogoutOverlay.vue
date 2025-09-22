@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import axios from 'axios'  // Tuo axios
+import axios from 'axios'
 import { useDataStore } from '@/stores/data'
 
 const { t } = useI18n()
@@ -25,7 +25,7 @@ const logoutUser = async () => {
     }
 
     try {
-        // API-kutsu ulos kirjautumiseen
+        // API-call for logout
         const response = await axios.post('/api/logout/', {
             },
         {
@@ -35,7 +35,8 @@ const logoutUser = async () => {
             
         });
         console.log('Ulos kirjautuminen onnistui:', response.data);
-        setCookie("Authorization", response.data.token, 180);
+        // Delete cookie
+        document.cookie = "Authorization=; Max-age=0";;
         store.isLoggedIn = false
         closeOverlay();
     } catch (error) {
@@ -43,7 +44,7 @@ const logoutUser = async () => {
     }
 }
 
-// Haetaan keksi, jossa token
+// Get cookie where the token is
 function getCookie(name) {
   const cookies = document.cookie.split(';');
   for (const cookie of cookies) {
@@ -53,22 +54,14 @@ function getCookie(name) {
   return null;
 }
 
-// Poistetaan vanha keksi
-function setCookie(cname, cvalue, exdays) {
-  const d = new Date();
-  d.setDate(d.getDate() - exdays);
-  let expires = "Expires="+ d.toUTCString();
-  document.cookie = cname + "=" + cvalue + ";" + expires + "; path=/";
-}
-
 </script>
 
 <template>
   <div class="logout-btn">
-    <!-- Avausnappi -->
+    <!-- Logout button to open overlay -->
     <button v-if="store.isLoggedIn" class="logout-button" @click="openOverlay">{{ t('message.kirjaudu_ulos_painike') }}</button>
 
-    <!-- Overlay näkyy vain, kun showOverlay on true -->
+    <!-- Overlay only shows when showOverlay = True -->
     <div v-if="showOverlay" class="overlay-backdrop">
       <div class="overlay-content">
         <h3>{{ t('message.kirjaudu_ulos') }}</h3>
@@ -88,7 +81,7 @@ function setCookie(cname, cvalue, exdays) {
 </template>
 
 <style scoped>
-/* Puoliläpinäkyvä tausta overlaylle */
+/* Half seethrough background for overlay */
 .overlay-backdrop {
   position: fixed;
   top: 0;
@@ -99,7 +92,7 @@ function setCookie(cname, cvalue, exdays) {
   z-index: 1031;
 }
 
-/* Keskitetty sisältö overlayn sisällä */
+/* Centered content for overlay */
 .overlay-content {
   position: absolute;
   top: 50%;
