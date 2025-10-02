@@ -17,15 +17,8 @@ from pgvector.django import CosineDistance
 import requests
 from django.core.exceptions import ValidationError
 from django.contrib.auth.password_validation import validate_password
-
-# Custom authentication class to handle login tokens in HttpOnly cookies
-class CookieTokenAuthentication(TokenAuthentication):
-    def authenticate(self, request):
-        token = request.COOKIES.get('Authorization')
-        if not token:
-            return None
-        else:
-            return self.authenticate_credentials(token.encode('utf-8'))
+from sentence_transformers import SentenceTransformer, util
+from rapidfuzz import fuzz
 
 """
 Instrument related views
