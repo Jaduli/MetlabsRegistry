@@ -13,15 +13,10 @@ from datetime import datetime
 from shutil import copyfileobj
 from knox.views import LoginView as KnoxLoginView
 from django.db.models import Q
+from sentence_transformers import SentenceTransformer, util
+from rapidfuzz import fuzz
+import torch
 
-# Custom authentication class to handle login tokens in HttpOnly cookies
-class CookieTokenAuthentication(TokenAuthentication):
-    def authenticate(self, request):
-        token = request.COOKIES.get('Authorization')
-        if not token:
-            return None
-        else:
-            return self.authenticate_credentials(token.encode('utf-8'))
 
 """
 Instrument related views
@@ -57,6 +52,7 @@ class InstrumentHistory(generics.RetrieveAPIView):
         first_record = history_records[0]
         changes = []
         # Add first record as creation event
+        # TODO: If in the future old history logs are removed, log entry from creation might get removed
         changes.append({
             'history_date': first_record.history_date,
             'history_user': first_record.history_user.full_name if first_record.history_user else None,
@@ -116,6 +112,51 @@ class InstrumentCSV(APIView):
         response = HttpResponse(content_type='text/csv', headers={'Content-Disposition': f'attachment; filename="{filename}"'})
         copyfileobj(source, response)
         return response
+
+class InstrumentSearch(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    # Load the model when the class is initialized
+    model = SentenceTransformer("TurkuNLP/sbert-cased-finnish-paraphrase")
+
+    def get(self, request):
+        search_term = request.query_params.get('q', None)
+        if not search_term:
+            return Response({'message': 'search term not provided'}, status=400)
+
+        all_instruments = Instrument.objects.all()
+        instrument_data = [{'obj': i, 'name': i.tuotenimi} for i in all_instruments]
+        instrument_names = [data['name'] for data in instrument_data]
+
+        # Compute embeddings
+        instrument_embeddings = self.model.encode(instrument_names, convert_to_tensor=True)
+        search_embedding = self.model.encode(search_term, convert_to_tensor=True)
+
+        # Compute cosine similarity
+        cosine_scores = util.cos_sim(search_embedding, instrument_embeddings)
+
+        # Set thresholds
+        EMBEDDING_THRESHOLD = 0.8
+        FUZZY_THRESHOLD = 70
+
+        # Find matches
+        matches = []
+        for i, name in enumerate(instrument_names):
+            emb_score = float(cosine_scores[0][i])
+            fuzzy_score = fuzz.token_sort_ratio(search_term, name) / 100.0
+            combined_score = 0.7 * emb_score + 0.3 * fuzzy_score
+
+            if combined_score >= EMBEDDING_THRESHOLD or fuzzy_score >= FUZZY_THRESHOLD / 100:
+                matches.append({
+                    'instrument': InstrumentSerializer(instrument_data[i]['obj']).data,
+                    'score': combined_score
+                })
+        
+        # Sort by score
+        matches = sorted(matches, key=lambda x: x['score'], reverse=True)
+
+        return Response(matches)
 
 class ServiceValueSet(APIView):
     authentication_classes = [CookieTokenAuthentication]  # Add your authentication if needed
