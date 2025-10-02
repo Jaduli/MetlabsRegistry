@@ -136,18 +136,16 @@ class InstrumentSearch(APIView):
         # Compute cosine similarity
         cosine_scores = util.cos_sim(search_embedding, instrument_embeddings)
 
-        # Set thresholds
-        EMBEDDING_THRESHOLD = 0.85
-        FUZZY_THRESHOLD = 70
+        SIMILARITY_THRESHOLD = 0.83
 
         # Find matches
         matches = []
         for i, name in enumerate(instrument_names):
             emb_score = float(cosine_scores[0][i])
             fuzzy_score = fuzz.token_sort_ratio(search_term, name) / 100.0
-            combined_score = 0.8 * emb_score + 0.2 * fuzzy_score
+            combined_score = 0.9 * emb_score + 0.1 * fuzzy_score
 
-            if combined_score >= EMBEDDING_THRESHOLD or fuzzy_score >= FUZZY_THRESHOLD / 100:
+            if combined_score >= SIMILARITY_THRESHOLD :
                 matches.append({
                     'instrument': InstrumentSerializer(instrument_data[i]['obj']).data,
                     'score': combined_score
