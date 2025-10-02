@@ -118,7 +118,7 @@ class InstrumentSearch(APIView):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
     # Load the model when the class is initialized
-    model = SentenceTransformer("TurkuNLP/sbert-cased-finnish-paraphrase")
+    model = SentenceTransformer("TurkuNLP/sbert-uncased-finnish-paraphrase")
 
     def get(self, request):
         search_term = request.query_params.get('q', None)
@@ -137,7 +137,7 @@ class InstrumentSearch(APIView):
         cosine_scores = util.cos_sim(search_embedding, instrument_embeddings)
 
         # Set thresholds
-        EMBEDDING_THRESHOLD = 0.8
+        EMBEDDING_THRESHOLD = 0.85
         FUZZY_THRESHOLD = 70
 
         # Find matches
@@ -145,7 +145,7 @@ class InstrumentSearch(APIView):
         for i, name in enumerate(instrument_names):
             emb_score = float(cosine_scores[0][i])
             fuzzy_score = fuzz.token_sort_ratio(search_term, name) / 100.0
-            combined_score = 0.7 * emb_score + 0.3 * fuzzy_score
+            combined_score = 0.8 * emb_score + 0.2 * fuzzy_score
 
             if combined_score >= EMBEDDING_THRESHOLD or fuzzy_score >= FUZZY_THRESHOLD / 100:
                 matches.append({
