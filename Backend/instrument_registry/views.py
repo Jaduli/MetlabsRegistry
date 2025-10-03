@@ -18,6 +18,14 @@ from rapidfuzz import fuzz
 import torch
 from pgvector.django import CosineDistance
 
+# Custom authentication class to handle login tokens in HttpOnly cookies
+class CookieTokenAuthentication(TokenAuthentication):
+    def authenticate(self, request):
+        token = request.COOKIES.get('Authorization')
+        if not token:
+            return None
+        else:
+            return self.authenticate_credentials(token.encode('utf-8'))
 
 """
 Instrument related views
@@ -39,7 +47,7 @@ class InstrumentDetail(generics.RetrieveUpdateDestroyAPIView):
 # This view returns the history of a single instrument.
 class InstrumentHistory(generics.RetrieveAPIView):
     queryset = Instrument.objects.all()
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
     def retrieve(self, request, *args, **kwargs):
@@ -61,7 +69,7 @@ class InstrumentHistory(generics.RetrieveAPIView):
             'changes': [
                 {'field': f.name, 'old': None, 'new': getattr(first_record, f.name)}
                 for f in first_record.instance._meta.get_fields()
-                if f.concrete and not f.many_to_many and not f.auto_created
+                if f.concrete and not f.many_to_many and not f.auto_created and f.name != 'embedding'
             ]
         })
         

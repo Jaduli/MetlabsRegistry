@@ -32,7 +32,7 @@ class Instrument(models.Model):
     seuraava_huolto = models.DateField(null=True, blank=True)
     tilanne = models.CharField(max_length=100)
     embedding = VectorField(blank=True, null=True, dimensions=768)
-    history = HistoricalRecords()
+    history = HistoricalRecords(excluded_fields=['embedding'])
 
 # Manager model used for creating users
 class RegistryUserManager(BaseUserManager):
