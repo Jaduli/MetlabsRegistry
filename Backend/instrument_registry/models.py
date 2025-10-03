@@ -1,4 +1,5 @@
 from django.db import models
+from pgvector.django import VectorField
 from simple_history.models import HistoricalRecords
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager
 from datetime import datetime, timedelta
@@ -30,6 +31,7 @@ class Instrument(models.Model):
     edellinen_huolto = models.DateField(null=True, blank=True)
     seuraava_huolto = models.DateField(null=True, blank=True)
     tilanne = models.CharField(max_length=100)
+    embedding = VectorField(blank=True, null=True, dimensions=768)
     history = HistoricalRecords()
 
 # Manager model used for creating users

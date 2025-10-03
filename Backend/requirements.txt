@@ -13,3 +13,4 @@ watchdog==4.0.0
 sentence-transformers
 rapidfuzz
 torch --index-url https://download.pytorch.org/whl/cpu
+pgvector

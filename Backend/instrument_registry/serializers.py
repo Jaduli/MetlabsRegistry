@@ -5,7 +5,7 @@ from .models import Instrument, RegistryUser
 class InstrumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Instrument
-        fields = '__all__'
+        exclude = ['embedding']
 
 # Instrument serializer for CSV import/export.
 class InstrumentCSVSerializer(serializers.ModelSerializer):

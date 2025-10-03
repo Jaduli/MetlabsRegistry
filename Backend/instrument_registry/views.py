@@ -13,9 +13,10 @@ from datetime import datetime
 from shutil import copyfileobj
 from knox.views import LoginView as KnoxLoginView
 from django.db.models import Q
-from sentence_transformers import SentenceTransformer, util
+from sentence_transformers import SentenceTransformer
 from rapidfuzz import fuzz
 import torch
+from pgvector.django import CosineDistance
 
 
 """
@@ -117,7 +118,7 @@ class InstrumentSearch(APIView):
     authentication_classes = [TokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-    # Load the model when the class is initialized
+    # Load the model once when the class is initialized
     model = SentenceTransformer("TurkuNLP/sbert-uncased-finnish-paraphrase")
 
     def get(self, request):
@@ -125,34 +126,22 @@ class InstrumentSearch(APIView):
         if not search_term:
             return Response({'message': 'search term not provided'}, status=400)
 
-        all_instruments = Instrument.objects.all()
-        instrument_data = [{'obj': i, 'name': i.tuotenimi} for i in all_instruments]
-        instrument_names = [data['name'] for data in instrument_data]
+        # Encode search term into vector
+        search_embedding = self.model.encode(search_term)
 
-        # Compute embeddings
-        instrument_embeddings = self.model.encode(instrument_names, convert_to_tensor=True)
-        search_embedding = self.model.encode(search_term, convert_to_tensor=True)
+        # Query top 30 closest instruments using pgvector L2Distance
+        instruments = Instrument.objects.order_by(
+            CosineDistance('embedding', search_embedding)
+        )[:30]
 
-        # Compute cosine similarity
-        cosine_scores = util.cos_sim(search_embedding, instrument_embeddings)
 
-        SIMILARITY_THRESHOLD = 0.83
-
-        # Find matches
         matches = []
-        for i, name in enumerate(instrument_names):
-            emb_score = float(cosine_scores[0][i])
-            fuzzy_score = fuzz.token_sort_ratio(search_term, name) / 100.0
-            combined_score = 0.9 * emb_score + 0.1 * fuzzy_score
-
-            if combined_score >= SIMILARITY_THRESHOLD :
-                matches.append({
-                    'instrument': InstrumentSerializer(instrument_data[i]['obj']).data,
-                    'score': combined_score
-                })
-        
-        # Sort by score
-        matches = sorted(matches, key=lambda x: x['score'], reverse=True)
+        for instrument in instruments:
+            #fuzzy_score = fuzz.token_sort_ratio(search_term, instrument.tuotenimi) / 100.0
+            
+            matches.append({
+            'instrument': InstrumentSerializer(instrument).data,
+            })
 
         return Response(matches)
 
