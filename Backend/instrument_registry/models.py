@@ -1,5 +1,9 @@
 from django.db import models
+<<<<<<< HEAD
 from pgvector.django import VectorField, HnswIndex
+=======
+from pgvector.django import VectorField
+>>>>>>> 5368918 (precomputed vectors in pgvector field)
 from simple_history.models import HistoricalRecords
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from datetime import datetime, timedelta
@@ -32,6 +36,7 @@ class Instrument(models.Model):
     edellinen_huolto = models.DateField(null=True, blank=True)
     seuraava_huolto = models.DateField(null=True, blank=True)
     tilanne = models.CharField(max_length=100)
+<<<<<<< HEAD
     embedding_fi = VectorField(blank=True, null=True, dimensions=768)
     embedding_en = VectorField(blank=True, null=True, dimensions=384)
     history = HistoricalRecords(excluded_fields=['embedding_fi', 'embedding_en'])
@@ -53,6 +58,10 @@ class Instrument(models.Model):
                 opclasses=['vector_cosine_ops']
             )
         ] """
+=======
+    embedding = VectorField(blank=True, null=True, dimensions=768)
+    history = HistoricalRecords()
+>>>>>>> 5368918 (precomputed vectors in pgvector field)
 
 # Manager model used for creating users
 class RegistryUserManager(BaseUserManager):

@@ -17,8 +17,8 @@ from pgvector.django import CosineDistance
 import requests
 from django.core.exceptions import ValidationError
 from django.contrib.auth.password_validation import validate_password
-from sentence_transformers import SentenceTransformer, util
-from rapidfuzz import fuzz
+from sentence_transformers import SentenceTransformer
+from pgvector.django import CosineDistance
 
 """
 Instrument related views
@@ -169,6 +169,7 @@ class InstrumentSearch(APIView):
             # Handle connection errors here
             print(f"Error connecting to semantic search service: {e}")
             return Response({'message': 'could not connect to semantic search service'}, status=500)
+
 
 class ServiceValueSet(APIView):
     authentication_classes = [CookieTokenAuthentication]  # Add your authentication if needed

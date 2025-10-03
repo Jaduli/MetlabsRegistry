@@ -6,6 +6,7 @@ import requests
 class InstrumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Instrument
+<<<<<<< HEAD
         exclude = ['embedding_fi', 'embedding_en']
 
     def create(self, validated_data):
@@ -32,6 +33,9 @@ class InstrumentSerializer(serializers.ModelSerializer):
         except requests.exceptions.RequestException as e:
             # Handle connection errors here
             print(f"Error connecting to semantic search service: {e}")
+=======
+        exclude = ['embedding']
+>>>>>>> 5368918 (precomputed vectors in pgvector field)
 
 # Instrument serializer for CSV import/export.
 class InstrumentCSVSerializer(serializers.ModelSerializer):

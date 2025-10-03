@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand
 from instrument_registry.models import Instrument
+<<<<<<< HEAD
 import requests
 from django.db import transaction
 from django.db.models import Q
@@ -112,3 +113,18 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.SUCCESS(f'Batch {i//batch_size + 1}/{(total_instruments_to_process + batch_size - 1)//batch_size} processed and updated.'))
             
         self.stdout.write(self.style.SUCCESS('Finished processing all instruments.'))
+=======
+from sentence_transformers import SentenceTransformer
+
+class Command(BaseCommand):
+    help = 'Pre-computes and stores embeddings for all instruments'
+
+    def handle(self, *args, **options):
+        model = SentenceTransformer("TurkuNLP/sbert-uncased-finnish-paraphrase")
+        instruments = Instrument.objects.all()
+        for instrument in instruments:
+            embedding = model.encode(instrument.tuotenimi)
+            instrument.embedding = embedding
+            instrument.save()
+        self.stdout.write(self.style.SUCCESS('Successfully pre-computed embeddings for all instruments.'))
+>>>>>>> 5368918 (precomputed vectors in pgvector field)
