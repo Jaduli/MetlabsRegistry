@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import axios from 'axios'
+import levenshtein from 'js-levenshtein'
 
 export const useDataStore = defineStore('dataStore', () => {
   const originalData = ref([])
@@ -89,6 +90,83 @@ export const useDataStore = defineStore('dataStore', () => {
     updateVisibleData()
      }
 
+  // Check if search term fuzzy matches the text
+  const fuzzyMatch = (text, searchTerm) => {
+    if (!text) return false
+
+    const lowerText = text.toLowerCase()
+    const lowerSearch = searchTerm.toLowerCase()
+
+    // Exact substring match (highest priority)
+    if (lowerText.includes(lowerSearch)) {
+      return true
+    }
+
+    // For short search terms (< 4 chars), only do exact match
+    if (lowerSearch.length < 4) {
+      return false
+    }
+
+    // Split text into words and check each word
+    const words = lowerText.split(/\s+/)
+    const maxDistance = lowerSearch.length <= 6 ? 1 : 2 // Allow 1-2 typos
+
+    for (const word of words) {
+      // Check if word starts similarly
+      if (word.startsWith(lowerSearch.substring(0, 3))) {
+        const dist = levenshtein(word, lowerSearch)
+        if (dist <= maxDistance) {
+          return true
+        }
+      }
+
+      // Check substrings of the word
+      for (let i = 0; i <= word.length - lowerSearch.length + maxDistance; i++) {
+        const substring = word.substring(i, i + lowerSearch.length + maxDistance)
+        const dist = levenshtein(substring, lowerSearch)
+        if (dist <= maxDistance) {
+          return true
+        }
+      }
+    }
+
+    return false
+  }
+
+  // Calculate relevance score for search results
+  const getSearchScore = (item, searchTerm) => {
+    const lowerSearch = searchTerm.toLowerCase()
+    let score = 0
+
+    // Priority fields (higher scores = shown first)
+    // Exact match in product name = highest priority
+    if (item.tuotenimi?.toLowerCase() === lowerSearch) score += 1000
+    else if (item.tuotenimi?.toLowerCase().includes(lowerSearch)) score += 500
+    else if (fuzzyMatch(item.tuotenimi, searchTerm)) score += 100
+
+    // Brand/model is second priority
+    if (item.merkki_ja_malli?.toLowerCase() === lowerSearch) score += 800
+    else if (item.merkki_ja_malli?.toLowerCase().includes(lowerSearch)) score += 400
+    else if (fuzzyMatch(item.merkki_ja_malli, searchTerm)) score += 80
+
+    // Other important fields
+    if (fuzzyMatch(item.tay_numero, searchTerm)) score += 50
+    if (fuzzyMatch(item.sarjanumero, searchTerm)) score += 40
+    if (fuzzyMatch(item.yksikko, searchTerm)) score += 30
+    if (fuzzyMatch(item.vastuuhenkilo, searchTerm)) score += 25
+    if (fuzzyMatch(item.kampus, searchTerm)) score += 20
+    if (fuzzyMatch(item.rakennus, searchTerm)) score += 20
+    if (fuzzyMatch(item.huone, searchTerm)) score += 20
+    if (fuzzyMatch(item.tilanne, searchTerm)) score += 15
+    if (fuzzyMatch(item.toimittaja, searchTerm)) score += 10
+    if (fuzzyMatch(item.lisatieto, searchTerm)) score += 5
+    if (fuzzyMatch(item.vanha_sijainti, searchTerm)) score += 5
+    if (fuzzyMatch(item.toimituspvm?.toString(), searchTerm)) score += 5
+    if (fuzzyMatch(item.id?.toString(), searchTerm)) score += 5
+
+    return score
+  }
+
   const searchData = (searchTerm) => {
     if (!searchTerm) {
       searchedData.value = [...filteredData.value]
@@ -98,66 +176,39 @@ export const useDataStore = defineStore('dataStore', () => {
       return
     }
 
-    const results = filteredData.value.filter((item) => {
-      const lowerSearchTerm = searchTerm.toLowerCase()
-      
-      // Etsi kaikista mahdollisista nimikentistä
-      return (
-        (item.id.toString().includes(lowerSearchTerm)) ||
-        (item.tay_numero &&
-          item.tay_numero.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.sarjanumero &&
-          item.sarjanumero.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.toimituspvm &&
-          item.toimituspvm.toString().toLowerCase().includes(lowerSearchTerm)) ||
-        (item.toimittaja &&
-          item.toimittaja.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.lisatieto &&
-          item.lisatieto.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.vanha_sijainti &&
-          item.vanha_sijainti.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.tuotenimi && 
-         item.tuotenimi.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.merkki_ja_malli && 
-         item.merkki_ja_malli.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.yksikko && 
-         item.yksikko.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.kampus && 
-         item.kampus.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.rakennus && 
-         item.rakennus.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.huone && 
-         item.huone.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.vastuuhenkilo && 
-         item.vastuuhenkilo.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.tilanne && 
-         item.tilanne.toLowerCase().includes(lowerSearchTerm))
-      )
-    })
+    // Get all items with scores
+    const scoredResults = filteredData.value
+      .map(item => ({
+        item,
+        score: getSearchScore(item, searchTerm)
+      }))
+      .filter(result => result.score > 0) // Only keep items with matches
+      .sort((a, b) => b.score - a.score) // Sort by score (highest first)
+      .map(result => result.item) // Extract just the items
 
-    searchedData.value = results
+    searchedData.value = scoredResults
 
     currentPage.value = 1
     numberOfPages.value = Math.ceil(searchedData.value.length / 15)
     updateVisibleData()
-  
+
   }
 
-  return { 
-    data, 
-    numberOfPages, 
-    currentPage, 
-    fetchData, 
-    filterData, 
-    updateVisibleData, 
-    searchData, 
-    deleteObject, 
-    updateObject, 
-    addObject, 
-    filteredData, 
-    searchedData, 
+  return {
+    data,
+    numberOfPages,
+    currentPage,
+    fetchData,
+    filterData,
+    updateVisibleData,
+    searchData,
+    deleteObject,
+    updateObject,
+    addObject,
+    filteredData,
+    searchedData,
     isLoggedIn,
-    sortColumn, 
-    sortDirection  
+    sortColumn,
+    sortDirection
   }
 })

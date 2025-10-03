@@ -13,7 +13,12 @@ const performSearch = () => {
 
 <template>
     <div class="search-container">
-        <input v-model="searchTerm" :placeholder="$t('message.placeholder')" @keyup.enter="performSearch" />
+        <input
+            v-model="searchTerm"
+            :placeholder="$t('message.placeholder')"
+            @keyup.enter="performSearch"
+            title="Supports fuzzy search - finds results even with typos (e.g., 'sentrifugi' finds 'sentrifuugi')"
+        />
         <button @click="performSearch">{{$t('message.haku_painike')}}</button>
     </div>
 </template>
