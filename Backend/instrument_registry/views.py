@@ -129,6 +129,8 @@ class InstrumentSearch(APIView):
     # Load the model once when the class is initialized
     model = SentenceTransformer("TurkuNLP/sbert-uncased-finnish-paraphrase")
 
+    # TODO: English model for english query
+
     def get(self, request):
         search_term = request.query_params.get('q', None)
         if not search_term:
