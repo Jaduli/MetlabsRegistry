@@ -129,7 +129,7 @@ class InstrumentSearch(APIView):
         # Encode search term into vector
         search_embedding = self.model.encode(search_term)
 
-        # Query top 30 closest instruments using pgvector L2Distance
+        # Query top 30 closest instruments using pgvector CosineDistance
         instruments = Instrument.objects.order_by(
             CosineDistance('embedding', search_embedding)
         )[:30]
