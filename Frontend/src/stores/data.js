@@ -1,8 +1,11 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import axios from 'axios'
+import { useI18n } from 'vue-i18n'
 
 export const useDataStore = defineStore('dataStore', () => {
+  const { locale } = useI18n() // Only expose locale, not t
+
   const originalData = ref([])
   const data = ref([])
   const filteredData = ref([])
@@ -23,8 +26,8 @@ export const useDataStore = defineStore('dataStore', () => {
 })
  
   const updateVisibleData = () => {
-    // Tehdään kopio hakutuloksista
-    let displayData = [...searchedData.value]
+    // Use filteredData as the base for display, as it reflects current filters
+    let displayData = [...filteredData.value]
     
     // Jos lajittelukriteeri on asetettu, lajitellaan data
     if (sortColumn.value && sortDirection.value !== 'none') {
@@ -38,20 +41,28 @@ export const useDataStore = defineStore('dataStore', () => {
     
     // Tehdään sivutus lopuksi
     data.value = displayData.slice((currentPage.value - 1) * 15, currentPage.value * 15)
+    numberOfPages.value = Math.ceil(displayData.length / 15) // Update number of pages based on filtered data
   }
 
   const fetchData = async () => {
     try {
-      const res = await axios.get('/api/instruments/', {
+      let url = '/api/instruments/'
+      if (searchTerm.value) {
+        url = `/api/instruments/search/?q=${encodeURIComponent(searchTerm.value)}&lang=${locale.value}`
+      }
+      const res = await axios.get(url, {
         withCredentials: true
       });
-      originalData.value = res.data
-      data.value = res.data.slice(0, 15)
-      numberOfPages.value = Math.ceil(res.data.length / 15)
-      searchedData.value = res.data
-      filteredData.value = res.data
+      
+      // Backend search returns objects nested under 'instrument' key
+      const fetchedInstruments = searchTerm.value ? res.data.map(item => item.instrument) : res.data;
+
+      originalData.value = fetchedInstruments
+      filteredData.value = fetchedInstruments // Initially, filteredData is all fetched data
+      searchedData.value = fetchedInstruments // Initially, searchedData is all fetched data
+      updateVisibleData() // Call to update data.value and numberOfPages
     } catch (error) {
-      // Error fetching data
+      console.error("Error fetching data:", error); // Add logging for fetch errors
     }
   }
   const deleteObject = async (id) => {
@@ -104,14 +115,17 @@ export const useDataStore = defineStore('dataStore', () => {
     // TODO Add cookie flags for live build
     searchTerm.value = term
     document.cookie = `SearchTerm=${encodeURIComponent(term)}; Path=/` /*; Secure; SameSite=Strict*/
-    applySearchAndFilter()
+    fetchData() // Trigger refetch from backend with new search term
 }
 
-  function applySearchAndFilter() {
-    const lowerSearch = searchTerm.value.toLowerCase()
+  const applySearchAndFilter = () => { // Made synchronous as backend handles search
+    // Data is already searched by backend if searchTerm.value is present
+    // Otherwise, originalData.value is the full list
+
+    const dataToFilter = searchTerm.value ? searchedData.value : originalData.value;
 
     // Apply filters
-    const filtered = originalData.value.filter(item => {
+    let currentData = dataToFilter.filter(item => {
       let match = true
       if (filterValues.value.yksikko)
         match = match && item.yksikko === filterValues.value.yksikko
@@ -124,35 +138,11 @@ export const useDataStore = defineStore('dataStore', () => {
       return match
     })
 
-    filteredData.value = filtered
-
-    // Apply search term
-    let results = filtered
-    if (lowerSearch) {
-      results = filtered.filter((item) =>
-        (item.id.toString().includes(lowerSearch)) ||
-        (item.tay_numero && item.tay_numero.toLowerCase().includes(lowerSearch)) ||
-        (item.sarjanumero && item.sarjanumero.toLowerCase().includes(lowerSearch)) ||
-        (item.toimituspvm && item.toimituspvm.toString().toLowerCase().includes(lowerSearch)) ||
-        (item.toimittaja && item.toimittaja.toLowerCase().includes(lowerSearch)) ||
-        (item.lisatieto && item.lisatieto.toLowerCase().includes(lowerSearch)) ||
-        (item.vanha_sijainti && item.vanha_sijainti.toLowerCase().includes(lowerSearch)) ||
-        (item.tuotenimi && item.tuotenimi.toLowerCase().includes(lowerSearch)) ||
-        (item.merkki_ja_malli && item.merkki_ja_malli.toLowerCase().includes(lowerSearch)) ||
-        (item.yksikko && item.yksikko.toLowerCase().includes(lowerSearch)) ||
-        (item.kampus && item.kampus.toLowerCase().includes(lowerSearch)) ||
-        (item.rakennus && item.rakennus.toLowerCase().includes(lowerSearch)) ||
-        (item.huone && item.huone.toLowerCase().includes(lowerSearch)) ||
-        (item.vastuuhenkilo && item.vastuuhenkilo.toLowerCase().includes(lowerSearch)) ||
-        (item.tilanne && item.tilanne.toLowerCase().includes(lowerSearch))
-      )
-    }
-
-    searchedData.value = results
+    filteredData.value = currentData
+    searchedData.value = currentData // searchedData now holds filtered results from backend search or all data
     currentPage.value = 1
-    numberOfPages.value = Math.ceil(results.length / 15)
-
-    updateVisibleData()
+    
+    updateVisibleData() // Update data.value and numberOfPages
   }
 
   // Function for data initialization based on active filters
@@ -219,6 +209,7 @@ export const useDataStore = defineStore('dataStore', () => {
     isLoggedIn,
     sortColumn, 
     sortDirection,
-    initializePageFromCookies
+    initializePageFromCookies,
+    locale // Expose locale
   }
 })
