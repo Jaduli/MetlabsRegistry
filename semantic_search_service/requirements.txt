@@ -6,4 +6,7 @@ transformers
 sentence-transformers
 sentencepiece
 sacremoses
+<<<<<<< HEAD
 watchdog==4.0.0
+=======
+>>>>>>> edc866b (Wokring backend for english/finnish semantic search)

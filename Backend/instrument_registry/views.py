@@ -17,8 +17,8 @@ from pgvector.django import CosineDistance
 import requests
 from django.core.exceptions import ValidationError
 from django.contrib.auth.password_validation import validate_password
-from sentence_transformers import SentenceTransformer
 from pgvector.django import CosineDistance
+import requests
 
 # Custom authentication class to handle login tokens in HttpOnly cookies
 class CookieTokenAuthentication(TokenAuthentication):
@@ -135,7 +135,7 @@ class InstrumentSearch(APIView):
 
     def get(self, request):
         search_term = request.query_params.get('q', None)
-        search_lang = request.query_params.get('lang', 'fi')
+        search_lang = request.query_params.get('lang')
 
         if not search_term:
             return Response({'message': 'search term not provided'}, status=400)

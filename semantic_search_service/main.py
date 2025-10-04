@@ -93,8 +93,8 @@ class InputTexts(BaseModel):
 #  Enndpoints
 # ==========================================================
 
-""" context_prefix_fi = "laboratorioinstrumentti: "
-context_prefix_en = "laboratory instrument: " """
+context_prefix_fi = "tieteellinen instrumentti tai laite: "
+context_prefix_en = "scientific instrument or apparatus: "
 
 #context_prefix = "lab equipment "
 #context_prefix = "scientific equipment "
@@ -104,7 +104,7 @@ async def process_text(input_text: InputText):
     fi_text = input_text.text.strip()
 
     # Translate text
-    translated_text = translate_fi_to_en(fi_text)
+    translated_text = translate_fi_to_en(context_prefix_fi + fi_text)
 
     # Generate embeddings
     embedding_fi = embedding_model_fi.encode(fi_text).tolist()
@@ -117,25 +117,19 @@ async def process_text(input_text: InputText):
     # What if input_text contains ': ' ??
     translated_text = translated_text.split(': ')[-1]
 
-    return {
-        "translated_text": translated_text,
-        "embedding_fi": embedding_fi,
-        "embedding_en": embedding_en,
-    }
-
 @app.post("/process_batch")
 async def process_batch_text(input_texts: InputTexts):
     """Batch process multiple texts for translations and embeddings"""
-    fi_texts = [text.strip() for text in input_texts.texts]
+    prefix_texts = [context_prefix_fi + text.strip() for text in input_texts.texts]
 
     # Batch translate all Finnish texts to English
-    translated_texts = translate_fi_to_en_batch(fi_texts)
+    translated_texts = translate_fi_to_en_batch(prefix_texts)
 
     BATCH_SIZE = 100
 
     # Generate Finnish embeddings
     embeddings_fi = embedding_model_fi.encode(
-        fi_texts, batch_size=BATCH_SIZE, show_progress_bar=False
+        input_texts.texts, batch_size=BATCH_SIZE, show_progress_bar=False
     )
 
     # Generate English embeddings only for successful translations
@@ -153,7 +147,7 @@ async def process_batch_text(input_texts: InputTexts):
 
     # Step 4: Combine results
     results = []
-    for i, (fi_text, translated_text) in enumerate(zip(fi_texts, translated_texts)):
+    for i, (fi_text, translated_text) in enumerate(zip(input_texts.texts, translated_texts)):
         results.append({
             "translated_text": translated_text,
             "embedding_fi": embeddings_fi[i].tolist(),

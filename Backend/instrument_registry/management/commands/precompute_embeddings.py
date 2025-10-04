@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 from instrument_registry.models import Instrument
 <<<<<<< HEAD
+<<<<<<< HEAD
 import requests
 from django.db import transaction
 from django.db.models import Q
@@ -115,16 +116,76 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS('Finished processing all instruments.'))
 =======
 from sentence_transformers import SentenceTransformer
+=======
+import requests
+>>>>>>> 8332755 (Wokring backend for english/finnish semantic search)
 
 class Command(BaseCommand):
-    help = 'Pre-computes and stores embeddings for all instruments'
+    help = 'Pre-computes and stores embeddings and translations for all instruments'
 
     def handle(self, *args, **options):
-        model = SentenceTransformer("TurkuNLP/sbert-uncased-finnish-paraphrase")
         instruments = Instrument.objects.all()
+        
+        # Create a cache for unique Finnish product names
+        translation_cache = {}
+
         for instrument in instruments:
-            embedding = model.encode(instrument.tuotenimi)
-            instrument.embedding = embedding
+            tuotenimi = instrument.tuotenimi
+            
+            # Check if translation and embeddings are already in cache or database for this tuotenimi
+            if tuotenimi in translation_cache:
+                translated_text, embedding_fi, embedding_en = translation_cache[tuotenimi]
+                self.stdout.write(self.style.SUCCESS(f'Using cached data for: {tuotenimi}'))
+            else:
+                # Check if another instrument with the same tuotenimi already has valid data
+                existing_instrument_with_translation = Instrument.objects.filter(
+                    tuotenimi=tuotenimi
+                ).exclude(
+                    tuotenimi_en__in=["", "Translation Failed"]
+                ).exclude(
+                    embedding_fi__isnull=True
+                ).exclude(
+                    embedding_en__isnull=True
+                ).first()
+
+                if existing_instrument_with_translation:
+                    translated_text = existing_instrument_with_translation.tuotenimi_en
+                    embedding_fi = existing_instrument_with_translation.embedding_fi
+                    embedding_en = existing_instrument_with_translation.embedding_en
+                    self.stdout.write(self.style.SUCCESS(f'Using existing database data for: {tuotenimi}'))
+                else:
+                    # If not in cache or database, call the semantic search service
+                    try:
+                        response = requests.post("http://semantic-search-service:8001/process", json={"text": tuotenimi})
+                        if response.status_code == 200:
+                            data = response.json()
+                            translated_text = data['translated_text']
+                            embedding_fi = data['embedding_fi']
+                            embedding_en = data['embedding_en']
+                            self.stdout.write(self.style.SUCCESS(f'Successfully processed instrument: {tuotenimi}'))
+                        else:
+                            translated_text = "Translation Failed"
+                            embedding_fi = None
+                            embedding_en = None
+                            self.stdout.write(self.style.ERROR(f'Error processing instrument: {tuotenimi} - Service returned status {response.status_code}'))
+                    except requests.exceptions.RequestException as e:
+                        translated_text = "Translation Failed"
+                        embedding_fi = None
+                        embedding_en = None
+                        self.stdout.write(self.style.ERROR(f'Error connecting to semantic search service for {tuotenimi}: {e}'))
+                
+                # Store results in cache
+                translation_cache[tuotenimi] = (translated_text, embedding_fi, embedding_en)
+
+            # Update the current instrument
+            instrument.tuotenimi_en = translated_text
+            instrument.embedding_fi = embedding_fi
+            instrument.embedding_en = embedding_en
             instrument.save()
+<<<<<<< HEAD
         self.stdout.write(self.style.SUCCESS('Successfully pre-computed embeddings for all instruments.'))
 >>>>>>> 5368918 (precomputed vectors in pgvector field)
+=======
+            
+        self.stdout.write(self.style.SUCCESS('Finished processing all instruments.'))
+>>>>>>> 8332755 (Wokring backend for english/finnish semantic search)

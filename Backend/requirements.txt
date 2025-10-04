@@ -10,5 +10,21 @@ sqlparse==0.5.3
 tzdata==2025.1
 parameterized==0.9.0
 watchdog==4.0.0
+<<<<<<< HEAD
 pgvector
 requests
+=======
+<<<<<<< HEAD
+sentence-transformers
+rapidfuzz
+<<<<<<< HEAD
+torch --index-url https://download.pytorch.org/whl/cpu
+=======
+torch --index-url https://download.pytorch.org/whl/cpu
+pgvector
+>>>>>>> 09890e8 (precomputed vectors in pgvector field)
+=======
+pgvector
+requests
+>>>>>>> edc866b (Wokring backend for english/finnish semantic search)
+>>>>>>> 8332755 (Wokring backend for english/finnish semantic search)
