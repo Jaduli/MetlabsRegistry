@@ -96,7 +96,7 @@ export const useDataStore = defineStore('dataStore', () => {
         withCredentials: true
       });
       
-      const fetchedInstruments = res.data;
+      const fetchedInstruments = searchTerm.value ? res.data.map(item => item.instrument) : res.data;
 
       originalData.value = fetchedInstruments
       filteredData.value = fetchedInstruments // Initially, filteredData is all fetched data
@@ -159,9 +159,9 @@ export const useDataStore = defineStore('dataStore', () => {
     applySearchAndFilter()
 }
 
-
-  const applySearchAndFilter = () => {
-
+  const applySearchAndFilter = () => { // Made synchronous as backend handles search
+    // Data is already searched by backend if searchTerm.value is present
+    // Otherwise, originalData.value is the full list
     const dataToFilter = searchTerm.value ? searchedData.value : originalData.value;
 
     // Apply filters
