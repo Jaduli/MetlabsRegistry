@@ -13,10 +13,8 @@ from datetime import datetime
 from shutil import copyfileobj
 from knox.views import LoginView as KnoxLoginView
 from django.db.models import Q
-from sentence_transformers import SentenceTransformer
-from rapidfuzz import fuzz
-import torch
 from pgvector.django import CosineDistance
+import requests
 
 # Custom authentication class to handle login tokens in HttpOnly cookies
 class CookieTokenAuthentication(TokenAuthentication):
@@ -126,34 +124,43 @@ class InstrumentSearch(APIView):
     authentication_classes = [TokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-    # Load the model once when the class is initialized
-    model = SentenceTransformer("TurkuNLP/sbert-uncased-finnish-paraphrase")
-
-    # TODO: English model for english query
-
     def get(self, request):
         search_term = request.query_params.get('q', None)
+        search_lang = request.query_params.get('lang', 'fi')
+
         if not search_term:
             return Response({'message': 'search term not provided'}, status=400)
 
-        # Encode search term into vector
-        search_embedding = self.model.encode(search_term)
-
-        # Query top 30 closest instruments using pgvector CosineDistance
-        instruments = Instrument.objects.order_by(
-            CosineDistance('embedding', search_embedding)
-        )[:30]
-
-
-        matches = []
-        for instrument in instruments:
-            #fuzzy_score = fuzz.token_sort_ratio(search_term, instrument.tuotenimi) / 100.0
+        try:
+            response = requests.post("http://semantic-search-service:8001/process", json={"text": search_term})
+            if response.status_code != 200:
+                return Response({'message': 'error from semantic search service'}, status=500)
             
-            matches.append({
-            'instrument': InstrumentSerializer(instrument).data,
-            })
+            data = response.json()
+            
+            if search_lang == 'fi':
+                search_embedding = data['embedding_fi']
+                embedding_field = 'embedding_fi'
+            else:
+                search_embedding = data['embedding_en']
+                embedding_field = 'embedding_en'
 
-        return Response(matches)
+            instruments = Instrument.objects.order_by(
+                CosineDistance(embedding_field, search_embedding)
+            )[:30]
+
+            matches = []
+            for instrument in instruments:
+                matches.append({
+                    'instrument': InstrumentSerializer(instrument).data,
+                })
+
+            return Response(matches)
+
+        except requests.exceptions.RequestException as e:
+            # Handle connection errors here
+            print(f"Error connecting to semantic search service: {e}")
+            return Response({'message': 'could not connect to semantic search service'}, status=500)
 
 class ServiceValueSet(APIView):
     authentication_classes = [CookieTokenAuthentication]  # Add your authentication if needed

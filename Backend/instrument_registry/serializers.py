@@ -1,11 +1,36 @@
 from rest_framework import serializers
 from .models import Instrument, RegistryUser
+import requests
 
 # Default instrument serializer for views and such.
 class InstrumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Instrument
         exclude = ['embedding_fi', 'embedding_en']
+
+    def create(self, validated_data):
+        instrument = Instrument.objects.create(**validated_data)
+        self.update_embeddings(instrument)
+        return instrument
+
+    def update(self, instance, validated_data):
+        instrument = super().update(instance, validated_data)
+        if 'tuotenimi' in validated_data:
+            self.update_embeddings(instrument)
+        return instrument
+
+    def update_embeddings(self, instrument):
+        try:
+            response = requests.post("http://semantic-search-service:8001/process", json={"text": instrument.tuotenimi})
+            if response.status_code == 200:
+                data = response.json()
+                instrument.tuotenimi_en = data['translated_text']
+                instrument.embedding_fi = data['embedding_fi']
+                instrument.embedding_en = data['embedding_en']
+                instrument.save()
+        except requests.exceptions.RequestException as e:
+            # Handle connection errors here
+            print(f"Error connecting to semantic search service: {e}")
 
 # Instrument serializer for CSV import/export.
 class InstrumentCSVSerializer(serializers.ModelSerializer):

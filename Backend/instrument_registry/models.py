@@ -15,7 +15,7 @@ class Instrument(models.Model):
     # allow blank because not all fields have data
     tay_numero = models.CharField(max_length=100, default="", blank=True)
     tuotenimi = models.CharField(max_length=100, default="", blank=True)
-    tuotenimi_en = models.CharField(max_length=100, default="", blank=True)
+    tuotenimi_en = models.CharField(max_length=255, default="", blank=True)
     merkki_ja_malli = models.CharField(max_length=100, default="", blank=True)
     sarjanumero = models.CharField(max_length=100, default="", blank=True)
     yksikko = models.CharField(max_length=100, default="", blank=True)
