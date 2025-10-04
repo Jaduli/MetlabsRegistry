@@ -69,7 +69,7 @@ class InstrumentHistory(generics.RetrieveAPIView):
             'changes': [
                 {'field': f.name, 'old': None, 'new': getattr(first_record, f.name)}
                 for f in first_record.instance._meta.get_fields()
-                if f.concrete and not f.many_to_many and not f.auto_created and f.name != 'embedding'
+                if f.concrete and not f.many_to_many and not f.auto_created and f.name != 'embedding_fi' and f.name != 'embedding_en'
             ]
         })
         

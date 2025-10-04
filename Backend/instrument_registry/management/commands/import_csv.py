@@ -100,7 +100,7 @@ EXCEL_TO_DJANGO_MAPPING = {
 def _to_Instrument(row: dict) -> Instrument:
 	instance = Instrument()
 	for f in Instrument._meta.get_fields():
-		if f.name == "id": # skip id since it's automatically assigned
+		if f.name == "id" or f.name == "embedding_fi" or f.name == "embedding_en" or f.name == "tuotenimi_en": # skip id since it's automatically assigned
 			continue
 
 		# Find the Excel column name that maps to this Django field
