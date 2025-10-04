@@ -52,9 +52,9 @@ shell: ## Access Django shell
 	@echo "🐍 Opening Django shell..."
 	@docker-compose exec web python manage.py shell
 
-db-shell: ## Access PostgreSQL shell
-	@echo "🗄️  Opening PostgreSQL shell..."
-	@docker-compose exec db psql -U postgres -d instrumentRegistry
+db-shell: ## Access PostgreSQL shell for test database
+	@echo "🗄️  Opening PostgreSQL shell for test database..."
+	@docker-compose exec db psql -U postgres -d instrumentRegistry_test
 
 superuser: ## Create Django superuser
 	@echo "👤 Creating Django superuser..."

@@ -2,13 +2,13 @@ services:
   db:
     image: pgvector/pgvector:pg17-trixie
     environment:
-      POSTGRES_DB: instrumentRegistry
+      POSTGRES_DB: instrumentRegistry_test
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres123
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data_test:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -18,8 +18,8 @@ services:
   web:
     build: ./Backend
     command: >
-      sh -c "PGPASSWORD=postgres123 psql -h db -U postgres -d instrumentRegistry -c 'CREATE EXTENSION IF NOT EXISTS vector;' &&
-             python manage.py migrate &&
+      sh -c "PGPASSWORD=postgres123 psql -h db -U postgres -d instrumentRegistry_test -c 'CREATE EXTENSION IF NOT EXISTS vector;' &&
+             python manage.py migrate --settings=Backend.settings.test &&
              python manage.py runserver 0.0.0.0:8000"
     volumes:
       - ./Backend:/app
@@ -30,7 +30,8 @@ services:
         condition: service_healthy
     environment:
       - SECRET_KEY=django-insecure-jx(y9kh31r=)w7h_sn^9av$04%u%2+9x$w%t2v$@zjn41it_x^
-      - DB_NAME=instrumentRegistry
+      - DB_NAME=instrumentRegistry_test
+      - DJANGO_SETTINGS_MODULE=Backend.settings.test
       - DB_USER=postgres
       - DB_PASSWORD=postgres123
       - DB_HOST=db
@@ -38,3 +39,4 @@ services:
 
 volumes:
   postgres_data:
+  postgres_data_test:
