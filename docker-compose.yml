@@ -28,6 +28,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      semantic-search-service:
+        condition: service_started
     environment:
       - SECRET_KEY=django-insecure-jx(y9kh31r=)w7h_sn^9av$04%u%2+9x$w%t2v$@zjn41it_x^
       - DB_NAME=instrumentRegistry_test

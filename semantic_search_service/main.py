@@ -1,45 +1,105 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
-from transformers import MarianMTModel, MarianTokenizer
 from sentence_transformers import SentenceTransformer
+from transformers import MarianMTModel, MarianTokenizer
+#import deepl
 
 app = FastAPI()
 
-# Load models
-translation_model_name = 'Helsinki-NLP/opus-mt-fi-en'
+# ==========================================================
+#  Translation setup
+# ==========================================================
+
+# ---- Option 1: DeepL SDK ----
+""" DEEPL_API_KEY = "edf6b7d5-6bfb-402d-9108-ae660096a672:fx"  # TODO: move to env file
+deepl_client = deepl.DeepLClient(auth_key)
+
+def translate_fi_to_en(text: str) -> str:
+    
+    # Translates Finnish text to English using DeepL Free API via official SDK.
+    # Returns 'Translation Failed' if an error or invalid translation occurs.
+
+    if not DEEPL_API_KEY:
+        return "Translation Failed (no API key)"
+
+    try:
+        result = deepl_client.translate_text(text, target_lang="EN")
+        translated_text = result.text.strip()
+
+        # Simple sanity check
+        if len(translated_text) > 3 * len(text) or len(translated_text) > 100:
+            return "Translation Failed"
+        return translated_text
+
+    except Exception:
+        return "Translation Failed" """
+
+# ---- Option 2: Helsinki-NLP model ----
+
+translation_model_name = "Helsinki-NLP/opus-mt-fi-en"
 translation_tokenizer = MarianTokenizer.from_pretrained(translation_model_name)
 translation_model = MarianMTModel.from_pretrained(translation_model_name)
 
-embedding_model_fi_name = 'TurkuNLP/sbert-uncased-finnish-paraphrase'
-embedding_model_fi = SentenceTransformer(embedding_model_fi_name)
+def translate_fi_to_en(text: str) -> str:
+    try:
+        tokens = translation_tokenizer(text, return_tensors="pt", padding=True)
+        translated = translation_model.generate(**tokens)
+        result = translation_tokenizer.decode(translated[0], skip_special_tokens=True).strip()
+        if len(result) > 3 * len(text) or len(result) > 100:
+            return "Translation Failed"
+        return result
+    except Exception:
+        return "Translation Failed"
 
-embedding_model_en_name = 'all-MiniLM-L6-v2'
+
+# ==========================================================
+#  Embedding setup
+# ==========================================================
+
+embedding_model_fi_name = "TurkuNLP/sbert-uncased-finnish-paraphrase"
+embedding_model_en_name = "all-MiniLM-L6-v2"
+
+embedding_model_fi = SentenceTransformer(embedding_model_fi_name)
 embedding_model_en = SentenceTransformer(embedding_model_en_name)
+
+# ==========================================================
+#  FastAPI schema
+# ==========================================================
 
 class InputText(BaseModel):
     text: str
 
+# ==========================================================
+#  Main endpoint
+# ==========================================================
+
 @app.post("/process")
 async def process_text(input_text: InputText):
-    # Translate
-    translated = translation_model.generate(**translation_tokenizer(input_text.text, return_tensors="pt", padding=True))
-    translated_text_raw = [translation_tokenizer.decode(t, skip_special_tokens=True) for t in translated][0]
+    fi_text = input_text.text.strip()
 
-    # If translated text is significantly longer than original, it might be a bad translation.
-    # Using a simple ratio, e.g., if translated text is more than 3 times longer than original.
-    # Also, ensure it's not excessively long
-    if len(translated_text_raw) > 3 * len(input_text.text) or len(translated_text_raw) > 100:
-        translated_text = "Translation Failed"
-        embedding_en = None # No meaningful embedding for a failed translation
-    else:
-        translated_text = translated_text_raw
-        embedding_en = embedding_model_en.encode(translated_text).tolist()
+    # Translate using the active translation function
+    translated_text = translate_fi_to_en(fi_text)
 
-    # Generate Finnish embedding
-    embedding_fi = embedding_model_fi.encode(input_text.text).tolist()
+    # Generate embeddings
+    embedding_fi = embedding_model_fi.encode(fi_text).tolist()
+    embedding_en = (
+        embedding_model_en.encode(translated_text).tolist()
+        if translated_text != "Translation Failed"
+        else None
+    )
 
     return {
         "translated_text": translated_text,
         "embedding_fi": embedding_fi,
-        "embedding_en": embedding_en
+        "embedding_en": embedding_en,
     }
+
+@app.post("/embed_fi")
+async def embed_fi(input_text: InputText):
+    embedding = embedding_model_fi.encode(input_text.text.strip()).tolist()
+    return {"embedding": embedding}
+
+@app.post("/embed_en")
+async def embed_en(input_text: InputText):
+    embedding = embedding_model_en.encode(input_text.text.strip()).tolist()
+    return {"embedding": embedding}

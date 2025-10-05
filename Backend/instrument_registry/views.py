@@ -121,7 +121,7 @@ class InstrumentCSV(APIView):
         return response
 
 class InstrumentSearch(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
     def get(self, request):
@@ -130,24 +130,39 @@ class InstrumentSearch(APIView):
 
         if not search_term:
             return Response({'message': 'search term not provided'}, status=400)
+        
+        # Define separate thresholds. English is slightly more lenient.
+        # These values can be tuned after testing.
+        FINNISH_SIMILARITY_THRESHOLD = 0.15
+        ENGLISH_SIMILARITY_THRESHOLD = 0.5
 
         try:
-            response = requests.post("http://semantic-search-service:8001/process", json={"text": search_term})
+            if search_lang == 'fi':
+                embedding_field = 'embedding_fi'
+                service_url = "http://semantic-search-service:8001/embed_fi"
+                threshold = FINNISH_SIMILARITY_THRESHOLD
+
+            else:
+                embedding_field = 'embedding_en'
+                service_url = "http://semantic-search-service:8001/embed_en"
+                threshold = ENGLISH_SIMILARITY_THRESHOLD
+
+            response = requests.post(service_url, json={"text": search_term})
             if response.status_code != 200:
                 return Response({'message': 'error from semantic search service'}, status=500)
             
             data = response.json()
-            
-            if search_lang == 'fi':
-                search_embedding = data['embedding_fi']
-                embedding_field = 'embedding_fi'
-            else:
-                search_embedding = data['embedding_en']
-                embedding_field = 'embedding_en'
+            search_embedding = data['embedding']
 
-            instruments = Instrument.objects.order_by(
-                CosineDistance(embedding_field, search_embedding)
-            )[:30]
+            if not search_embedding:
+                return Response({'message': 'could not generate embedding for search term'}, status=500)
+
+            # Return only instruments that are withing similarity treshold
+            instruments = Instrument.objects.annotate(
+                distance=CosineDistance(embedding_field, search_embedding)
+            ).filter(
+                distance__lt=threshold
+            ).order_by('distance')
 
             matches = []
             for instrument in instruments:
