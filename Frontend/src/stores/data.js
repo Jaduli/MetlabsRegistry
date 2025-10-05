@@ -54,8 +54,7 @@ export const useDataStore = defineStore('dataStore', () => {
         withCredentials: true
       });
       
-      // Backend search returns objects nested under 'instrument' key
-      const fetchedInstruments = searchTerm.value ? res.data.map(item => item.instrument) : res.data;
+      const fetchedInstruments = res.data;
 
       originalData.value = fetchedInstruments
       filteredData.value = fetchedInstruments // Initially, filteredData is all fetched data
@@ -118,9 +117,7 @@ export const useDataStore = defineStore('dataStore', () => {
     fetchData() // Trigger refetch from backend with new search term
 }
 
-  const applySearchAndFilter = () => { // Made synchronous as backend handles search
-    // Data is already searched by backend if searchTerm.value is present
-    // Otherwise, originalData.value is the full list
+  const applySearchAndFilter = () => {
 
     const dataToFilter = searchTerm.value ? searchedData.value : originalData.value;
 

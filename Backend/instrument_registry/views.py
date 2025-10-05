@@ -164,13 +164,9 @@ class InstrumentSearch(APIView):
                 distance__lt=threshold
             ).order_by('distance')
 
-            matches = []
-            for instrument in instruments:
-                matches.append({
-                    'instrument': InstrumentSerializer(instrument).data,
-                })
+            serializer = InstrumentSerializer(instruments, many=True)
+            return Response(serializer.data)
 
-            return Response(matches)
 
         except requests.exceptions.RequestException as e:
             # Handle connection errors here
