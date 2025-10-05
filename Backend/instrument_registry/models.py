@@ -1,5 +1,5 @@
 from django.db import models
-from pgvector.django import VectorField
+from pgvector.django import VectorField, HnswIndex
 from simple_history.models import HistoricalRecords
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from datetime import datetime, timedelta
@@ -36,6 +36,7 @@ class Instrument(models.Model):
     embedding_en = VectorField(blank=True, null=True, dimensions=384)
     history = HistoricalRecords(excluded_fields=['embedding_fi', 'embedding_en'])
 
+    # Can be useful for >10k instruments
     """ class Meta:
         indexes = [
             HnswIndex(
@@ -44,6 +45,7 @@ class Instrument(models.Model):
                 m=16,
                 ef_construction=64,
                 opclasses=['vector_cosine_ops']
+
             ),
             HnswIndex(
                 name='instrument_embedding_en_index',
@@ -52,7 +54,7 @@ class Instrument(models.Model):
                 ef_construction=64,
                 opclasses=['vector_cosine_ops']
             )
-        ] """
+        ]  """
 
 # Manager model used for creating users
 class RegistryUserManager(BaseUserManager):
