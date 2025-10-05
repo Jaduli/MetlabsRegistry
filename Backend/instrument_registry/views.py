@@ -71,11 +71,8 @@ class InstrumentHistory(generics.RetrieveAPIView):
             'changes': [
                 {'field': f.name, 'old': None, 'new': getattr(first_record, f.name)}
                 for f in first_record.instance._meta.get_fields()
-<<<<<<< HEAD
                 if f.concrete and not f.many_to_many and not f.auto_created and f.name != 'embedding_fi' and f.name != 'embedding_en'
-=======
-                if f.concrete and not f.many_to_many and not f.auto_created and f.name != 'embedding'
->>>>>>> ba8d345 (shit)
+
             ]
         })
         
@@ -165,7 +162,7 @@ class InstrumentSearch(APIView):
 
             if not search_embedding:
                 return Response({'message': 'could not generate embedding for search term'}, status=500)
-
+            
             # Return only instruments that are withing similarity treshold
             # TODO: add weighted semantic and fuzzy search
             instruments = Instrument.objects.annotate(
