@@ -36,9 +36,9 @@ def translate_fi_to_en(text: str) -> str:
 
 # ---- Option 2: Helsinki-NLP model ----
 
-translation_model_name = "Helsinki-NLP/opus-mt-fi-en"
-translation_tokenizer = MarianTokenizer.from_pretrained(translation_model_name)
-translation_model = MarianMTModel.from_pretrained(translation_model_name)
+translation_model_path = "/app/models/opus-mt-fi-en"
+translation_tokenizer = MarianTokenizer.from_pretrained(translation_model_path, local_files_only=True)
+translation_model = MarianMTModel.from_pretrained(translation_model_path, local_files_only=True)
 
 def translate_fi_to_en(text: str) -> str:
     try:
@@ -56,11 +56,11 @@ def translate_fi_to_en(text: str) -> str:
 #  Embedding setup
 # ==========================================================
 
-embedding_model_fi_name = "TurkuNLP/sbert-uncased-finnish-paraphrase"
-embedding_model_en_name = "all-MiniLM-L6-v2"
+embedding_model_fi_path = "/app/models/sbert-uncased-finnish-paraphrase"
+embedding_model_en_path = "/app/models/all-MiniLM-L6-v2"
 
-embedding_model_fi = SentenceTransformer(embedding_model_fi_name)
-embedding_model_en = SentenceTransformer(embedding_model_en_name)
+embedding_model_fi = SentenceTransformer(embedding_model_fi_path, local_files_only=True)
+embedding_model_en = SentenceTransformer(embedding_model_en_path, local_files_only=True)
 
 # ==========================================================
 #  FastAPI schema

@@ -44,8 +44,6 @@ services:
     container_name: semantic-search-service
     ports:
       - "8001:8001"
-    volumes:
-      - ./semantic_search_service:/app
 
 volumes:
   postgres_data:

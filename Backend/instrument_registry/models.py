@@ -43,14 +43,14 @@ class Instrument(models.Model):
                 fields=['embedding_fi'],
                 m=16,
                 ef_construction=64,
-                opclasses=['vector_l2_ops']
+                opclasses=['vector_cosine_ops']
             ),
             HnswIndex(
                 name='instrument_embedding_en_index',
                 fields=['embedding_en'],
                 m=16,
                 ef_construction=64,
-                opclasses=['vector_l2_ops']
+                opclasses=['vector_cosine_ops']
             )
         ]
 
