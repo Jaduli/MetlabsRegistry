@@ -40,6 +40,37 @@ export const useDataStore = defineStore('dataStore', () => {
     data.value = displayData.slice((currentPage.value - 1) * 15, currentPage.value * 15)
   }
 
+
+  const matchesBooleanQuery = (item, query) => {
+
+    const itemMatchesSingleTerm = (lower) => (
+      (item.id !== undefined && item.id !== null && item.id.toString().includes(lower)) ||
+      (item.tay_numero && item.tay_numero.toLowerCase().includes(lower)) ||
+      (item.sarjanumero && item.sarjanumero.toLowerCase().includes(lower)) ||
+      (item.toimituspvm && item.toimituspvm.toString().toLowerCase().includes(lower)) ||
+      (item.toimittaja && item.toimittaja.toLowerCase().includes(lower)) ||
+      (item.lisatieto && item.lisatieto.toLowerCase().includes(lower)) ||
+      (item.vanha_sijainti && item.vanha_sijainti.toLowerCase().includes(lower)) ||
+      (item.tuotenimi && item.tuotenimi.toLowerCase().includes(lower)) ||
+      (item.merkki_ja_malli && item.merkki_ja_malli.toLowerCase().includes(lower)) ||
+      (item.yksikko && item.yksikko.toLowerCase().includes(lower)) ||
+      (item.kampus && item.kampus.toLowerCase().includes(lower)) ||
+      (item.rakennus && item.rakennus.toLowerCase().includes(lower)) ||
+      (item.huone && item.huone.toLowerCase().includes(lower)) ||
+      (item.vastuuhenkilo && item.vastuuhenkilo.toLowerCase().includes(lower)) ||
+      (item.tilanne && item.tilanne.toLowerCase().includes(lower))
+    )
+
+    const splitted = query.split(new RegExp("AND", 'ig')) // Case insensitive split with and
+    for (const term of splitted) {
+      const lower = term.toLowerCase().trim()
+      if (!itemMatchesSingleTerm(lower)) {
+        return false
+      }
+    }
+    return true
+  }
+
   const fetchData = async () => {
     try {
       const res = await axios.get('/api/instruments/', {
@@ -129,25 +160,29 @@ export const useDataStore = defineStore('dataStore', () => {
     // Apply search term
     let results = filtered
     if (lowerSearch) {
-      results = filtered.filter((item) =>
-        (item.id.toString().includes(lowerSearch)) ||
-        (item.tay_numero && item.tay_numero.toLowerCase().includes(lowerSearch)) ||
-        (item.sarjanumero && item.sarjanumero.toLowerCase().includes(lowerSearch)) ||
-        (item.toimituspvm && item.toimituspvm.toString().toLowerCase().includes(lowerSearch)) ||
-        (item.toimittaja && item.toimittaja.toLowerCase().includes(lowerSearch)) ||
-        (item.lisatieto && item.lisatieto.toLowerCase().includes(lowerSearch)) ||
-        (item.vanha_sijainti && item.vanha_sijainti.toLowerCase().includes(lowerSearch)) ||
-        (item.tuotenimi && item.tuotenimi.toLowerCase().includes(lowerSearch)) ||
-        (item.merkki_ja_malli && item.merkki_ja_malli.toLowerCase().includes(lowerSearch)) ||
-        (item.yksikko && item.yksikko.toLowerCase().includes(lowerSearch)) ||
-        (item.kampus && item.kampus.toLowerCase().includes(lowerSearch)) ||
-        (item.rakennus && item.rakennus.toLowerCase().includes(lowerSearch)) ||
-        (item.huone && item.huone.toLowerCase().includes(lowerSearch)) ||
-        (item.vastuuhenkilo && item.vastuuhenkilo.toLowerCase().includes(lowerSearch)) ||
-        (item.tilanne && item.tilanne.toLowerCase().includes(lowerSearch))
-      )
+      const hasBooleanOperator = /\bAND\b/i.test(searchTerm.value)
+      if (hasBooleanOperator) {
+        results = filtered.filter((item) => matchesBooleanQuery(item, searchTerm.value))
+      } else { 
+        results = filtered.filter((item) =>
+          (item.id.toString().includes(lowerSearch)) ||
+          (item.tay_numero && item.tay_numero.toLowerCase().includes(lowerSearch)) ||
+          (item.sarjanumero && item.sarjanumero.toLowerCase().includes(lowerSearch)) ||
+          (item.toimituspvm && item.toimituspvm.toString().toLowerCase().includes(lowerSearch)) ||
+          (item.toimittaja && item.toimittaja.toLowerCase().includes(lowerSearch)) ||
+          (item.lisatieto && item.lisatieto.toLowerCase().includes(lowerSearch)) ||
+          (item.vanha_sijainti && item.vanha_sijainti.toLowerCase().includes(lowerSearch)) ||
+          (item.tuotenimi && item.tuotenimi.toLowerCase().includes(lowerSearch)) ||
+          (item.merkki_ja_malli && item.merkki_ja_malli.toLowerCase().includes(lowerSearch)) ||
+          (item.yksikko && item.yksikko.toLowerCase().includes(lowerSearch)) ||
+          (item.kampus && item.kampus.toLowerCase().includes(lowerSearch)) ||
+          (item.rakennus && item.rakennus.toLowerCase().includes(lowerSearch)) ||
+          (item.huone && item.huone.toLowerCase().includes(lowerSearch)) ||
+          (item.vastuuhenkilo && item.vastuuhenkilo.toLowerCase().includes(lowerSearch)) ||
+          (item.tilanne && item.tilanne.toLowerCase().includes(lowerSearch))
+        )
+      }
     }
-
     searchedData.value = results
     currentPage.value = 1
     numberOfPages.value = Math.ceil(results.length / 15)
