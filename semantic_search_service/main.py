@@ -12,7 +12,7 @@ app = FastAPI()
 
 # ---- Option 1: DeepL SDK ----
 """ DEEPL_API_KEY = "edf6b7d5-6bfb-402d-9108-ae660096a672:fx"  # TODO: move to env file
-deepl_client = deepl.DeepLClient(auth_key)
+deepl_client = deepl.DeepLClient(DEEPL_API_KEY)
 
 def translate_fi_to_en(text: str) -> str:
     
@@ -23,8 +23,9 @@ def translate_fi_to_en(text: str) -> str:
         return "Translation Failed (no API key)"
 
     try:
-        result = deepl_client.translate_text(text, target_lang="EN")
+        result = deepl_client.translate_text(text, target_lang="EN-US")
         translated_text = result.text.strip()
+        print("text: " + translated_text)
 
         # Simple sanity check
         if len(translated_text) > 3 * len(text) or len(translated_text) > 100:
@@ -70,7 +71,7 @@ class InputText(BaseModel):
     text: str
 
 # ==========================================================
-#  Main endpoint
+#  Enndpoints
 # ==========================================================
 
 @app.post("/process")

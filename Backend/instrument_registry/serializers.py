@@ -19,6 +19,7 @@ class InstrumentSerializer(serializers.ModelSerializer):
             self.update_embeddings(instrument)
         return instrument
 
+    # TODO: make asynchronic
     def update_embeddings(self, instrument):
         try:
             response = requests.post("http://semantic-search-service:8001/process", json={"text": instrument.tuotenimi})

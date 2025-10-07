@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres123
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data_test:/var/lib/postgresql/data
     healthcheck:
@@ -46,5 +46,4 @@ services:
       - "8001:8001"
 
 volumes:
-  postgres_data:
   postgres_data_test:
