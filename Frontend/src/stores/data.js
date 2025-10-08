@@ -61,14 +61,15 @@ export const useDataStore = defineStore('dataStore', () => {
       (item.tilanne && item.tilanne.toLowerCase().includes(lower))
     )
 
-    const splitted = query.split(new RegExp("AND", 'ig')) // Case insensitive split with and
-    for (const term of splitted) {
-      const lower = term.toLowerCase().trim()
-      if (!itemMatchesSingleTerm(lower)) {
-        return false
+    const orGroups = query.split(new RegExp("OR", 'ig')).map(g => g.trim()).filter(Boolean) // Split, trim and filter out undefined, null etc. values
+    for (const group of orGroups) {
+      const andTerms = group.split(new RegExp("AND", 'ig')).map(t => t.toLowerCase().trim()).filter(Boolean) // Split, lowercase,trim and filter out undefined, null etc. values
+      const allTermsMatch = andTerms.every(term => itemMatchesSingleTerm(term))
+      if (allTermsMatch) {
+        return true
       }
     }
-    return true
+    return false
   }
 
   const fetchData = async () => {
@@ -160,7 +161,7 @@ export const useDataStore = defineStore('dataStore', () => {
     // Apply search term
     let results = filtered
     if (lowerSearch) {
-      const hasBooleanOperator = /\bAND\b/i.test(searchTerm.value)
+      const hasBooleanOperator = /\b(AND|OR)\b/i.test(searchTerm.value)
       if (hasBooleanOperator) {
         results = filtered.filter((item) => matchesBooleanQuery(item, searchTerm.value))
       } else { 
