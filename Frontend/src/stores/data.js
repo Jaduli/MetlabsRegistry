@@ -2,6 +2,8 @@ import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import axios from 'axios'
 
+import { parseQueryToRpn, evaluateRpnBoolean } from '../searchUtils/index'
+
 export const useDataStore = defineStore('dataStore', () => {
   const originalData = ref([])
   const data = ref([])
@@ -40,7 +42,6 @@ export const useDataStore = defineStore('dataStore', () => {
     data.value = displayData.slice((currentPage.value - 1) * 15, currentPage.value * 15)
   }
 
-
   const matchesBooleanQuery = (item, query) => {
 
     const itemMatchesSingleTerm = (lower) => (
@@ -61,15 +62,8 @@ export const useDataStore = defineStore('dataStore', () => {
       (item.tilanne && item.tilanne.toLowerCase().includes(lower))
     )
 
-    const orGroups = query.split(new RegExp("OR", 'ig')).map(g => g.trim()).filter(Boolean) // Split, trim and filter out undefined, null etc. values
-    for (const group of orGroups) {
-      const andTerms = group.split(new RegExp("AND", 'ig')).map(t => t.toLowerCase().trim()).filter(Boolean) // Split, lowercase,trim and filter out undefined, null etc. values
-      const allTermsMatch = andTerms.every(term => itemMatchesSingleTerm(term))
-      if (allTermsMatch) {
-        return true
-      }
-    }
-    return false
+    const rpn = parseQueryToRpn(query)
+    return evaluateRpnBoolean(rpn, item, itemMatchesSingleTerm)
   }
 
   const fetchData = async () => {
@@ -161,7 +155,7 @@ export const useDataStore = defineStore('dataStore', () => {
     // Apply search term
     let results = filtered
     if (lowerSearch) {
-      const hasBooleanOperator = /\b(AND|OR)\b/i.test(searchTerm.value)
+      const hasBooleanOperator = /\b(AND|OR|NOT)\b/i.test(searchTerm.value)
       if (hasBooleanOperator) {
         results = filtered.filter((item) => matchesBooleanQuery(item, searchTerm.value))
       } else { 
