@@ -60,6 +60,8 @@ def translate_fi_to_en(text: str) -> str:
 embedding_model_fi_path = "/app/models/sbert-uncased-finnish-paraphrase"
 embedding_model_en_path = "/app/models/all-MiniLM-L6-v2"
 
+# Multilingual option: sentence-transformers/paraphrase-multilingual-mpnet-base-v2
+
 embedding_model_fi = SentenceTransformer(embedding_model_fi_path, local_files_only=True)
 embedding_model_en = SentenceTransformer(embedding_model_en_path, local_files_only=True)
 
