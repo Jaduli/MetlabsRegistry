@@ -83,6 +83,23 @@ export const useDataStore = defineStore('dataStore', () => {
   }
 
   const fetchData = async () => {
+    const staticUrl = import.meta.env.VITE_STATIC_DATA_URL || '/instruments.json'
+    try {
+      // Try static dataset first
+      const resStatic = await fetch(staticUrl)
+      if (resStatic.ok) {
+        const json = await resStatic.json()
+        originalData.value = json
+        data.value = json.slice(0, 15)
+        numberOfPages.value = Math.ceil(json.length / 15)
+        searchedData.value = json
+        filteredData.value = json
+        return
+      }
+    } catch (e) {
+      // ignore and fall back to API
+    }
+    // Fallback to backend API
     try {
       const res = await axios.get('/api/instruments/', {
         withCredentials: true
@@ -93,7 +110,7 @@ export const useDataStore = defineStore('dataStore', () => {
       searchedData.value = res.data
       filteredData.value = res.data
     } catch (error) {
-      // Error fetching data
+      // If both fail, keep empty dataset
     }
   }
   const deleteObject = async (id) => {
