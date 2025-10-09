@@ -19,7 +19,7 @@ export default function tokenize(query) {
       continue
     }
 
-    // Quoted phrase
+    // Quoted phrase (unqualified)
     if (ch === '"') {
       let j = i + 1
       let value = ''
@@ -64,6 +64,42 @@ export default function tokenize(query) {
       tokens.push(Token.create(op, 'operator', endIndex, op))
       i += mOp[0].length
       continue
+    }
+
+    // Field-qualified term: field:value or field:"multi word"
+    // field name: letters, numbers, underscore
+    const mField = /^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*/.exec(rest)
+    if (mField) {
+      const fieldName = mField[1]
+      i += mField[0].length
+      if (i < len && s[i] === '"') {
+        // quoted value
+        let j = i + 1
+        let value = ''
+        while (j < len && s[j] !== '"') {
+          value += s[j]
+          j += 1
+        }
+        const endIndex = j < len && s[j] === '"' ? j : j - 1
+        tokens.push(Token.create(value, 'term', endIndex, undefined, fieldName))
+        i = (j < len ? j + 1 : j)
+        continue
+      } else {
+        // unquoted value runs until whitespace or special char
+        let j = i
+        let value = ''
+        const isStopChar = (c) => /[\s()]/.test(c)
+        while (j < len && !isStopChar(s[j])) {
+          value += s[j]
+          j += 1
+        }
+        const endIndex = j - 1
+        if (value) {
+          tokens.push(Token.create(value, 'term', endIndex, undefined, fieldName))
+        }
+        i = j
+        continue
+      }
     }
 
     // Term: read until whitespace or special char

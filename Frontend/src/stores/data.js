@@ -44,7 +44,12 @@ export const useDataStore = defineStore('dataStore', () => {
 
   const matchesBooleanQuery = (item, query) => {
 
-    const itemMatchesSingleTerm = (lower) => (
+    const getFieldValue = (obj, field) => {
+      const v = obj[field]
+      return v === undefined || v === null ? '' : String(v).toLowerCase()
+    }
+
+    const anyFieldIncludes = (lower) => (
       (item.id !== undefined && item.id !== null && item.id.toString().includes(lower)) ||
       (item.tay_numero && item.tay_numero.toLowerCase().includes(lower)) ||
       (item.sarjanumero && item.sarjanumero.toLowerCase().includes(lower)) ||
@@ -61,6 +66,17 @@ export const useDataStore = defineStore('dataStore', () => {
       (item.vastuuhenkilo && item.vastuuhenkilo.toLowerCase().includes(lower)) ||
       (item.tilanne && item.tilanne.toLowerCase().includes(lower))
     )
+
+    const itemMatchesSingleTerm = (symbol) => {
+      const lower = String(symbol.value || '').toLowerCase()
+      if (symbol.fieldName) {
+        // Field targeted search
+        const fieldLower = getFieldValue(item, symbol.fieldName)
+        return fieldLower.includes(lower)
+      }
+      // Fallback: any field
+      return anyFieldIncludes(lower)
+    }
 
     const rpn = parseQueryToRpn(query)
     return evaluateRpnBoolean(rpn, item, itemMatchesSingleTerm)
@@ -155,7 +171,7 @@ export const useDataStore = defineStore('dataStore', () => {
     // Apply search term
     let results = filtered
     if (lowerSearch) {
-      const hasBooleanOperator = /\b(AND|OR|NOT)\b/i.test(searchTerm.value)
+      const hasBooleanOperator = /\b(AND|OR|NOT)\b/i.test(searchTerm.value) || /\b[A-Za-z_][A-Za-z0-9_]*\s*:/i.test(searchTerm.value)
       if (hasBooleanOperator) {
         results = filtered.filter((item) => matchesBooleanQuery(item, searchTerm.value))
       } else { 

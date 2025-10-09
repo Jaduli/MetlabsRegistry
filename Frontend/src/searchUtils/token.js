@@ -1,9 +1,12 @@
 class Token {
-    constructor(value, type, operation, start = 0, end = 0) {
+    constructor(value, type, operation, start = 0, end = 0, fieldName) {
       this.value = value
       this.type = type
       if (operation) {
         this.operation = operation
+      }
+      if (fieldName) {
+        this.fieldName = fieldName
       }
       this.position = {
         start: start,
@@ -35,10 +38,10 @@ class Token {
       return (Token.isOperator(token) && token.operation === 'NOT')
     }
   
-    static create(value, type, currentPosition, operation) {
+    static create(value, type, currentPosition, operation, fieldName) {
       const startPosition = calcStart(currentPosition, value.length)
       const endPosition = calcEnd(startPosition, value.length)
-      return new Token(value, type, operation, startPosition, endPosition)
+      return new Token(value, type, operation, startPosition, endPosition, fieldName)
     }
   }
   

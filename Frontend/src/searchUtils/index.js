@@ -12,7 +12,7 @@ export function evaluateRpnBoolean(rpn, item, itemMatchesSingleTerm) {
   const stack = []
   for (const symbol of rpn) {
     if (Token.isTerm(symbol)) {
-      stack.push(itemMatchesSingleTerm(symbol.value.toLowerCase()))
+      stack.push(itemMatchesSingleTerm(symbol))
     } else if (Token.isOperator(symbol)) {
       if (symbol.operation === 'NOT') {
         const a = stack.pop() || false
