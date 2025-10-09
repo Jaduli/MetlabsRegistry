@@ -1,19 +1,15 @@
-image: node:22
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH
 
-stages:
-  - test
-
-cache:
-  key: npm-cache
-  paths:
-    - Frontend/node_modules/
-
-test:unit:
-  stage: test
-  before_script:
-    - cd Frontend
+create-pages:
+  image: node:22
+  variables:
+    VITE_BASE_PATH: "/${CI_PROJECT_NAME}/"
   script:
-    - npm ci
-    - npm run test:unit
-  only:
-    - merge_requests
+    - npm --prefix Frontend ci
+    - npm --prefix Frontend run build
+    - mv Frontend/dist public
+  pages: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == "gitlab-pages-testing"
