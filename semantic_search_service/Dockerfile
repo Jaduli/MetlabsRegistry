@@ -1,32 +1,43 @@
-# Use an official Python runtime as a parent image
-FROM python:3.13-slim
-
-# Set the working directory in the container
+# =========================
+# Stage 1: Builder
+# =========================
+FROM python:3.13-slim AS builder
 WORKDIR /app
 
-# Copy the dependencies file to the working directory
 COPY requirements.txt .
 
-# Install any needed packages specified in requirements.txt
+# Install all dependencies for downloading models
 RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 
-# Create a directory for models
 RUN mkdir -p /app/models
 
-# Download translation model tokenizer
-RUN python -c "from transformers import MarianTokenizer; MarianTokenizer.from_pretrained('Helsinki-NLP/opus-mt-fi-en').save_pretrained('/app/models/opus-mt-fi-en')"
+# Download all models in a single layer
+RUN python -c "\
+from transformers import MarianTokenizer, MarianMTModel; \
+from sentence_transformers import SentenceTransformer; \
+MarianTokenizer.from_pretrained('Helsinki-NLP/opus-mt-fi-en').save_pretrained('/app/models/opus-mt-fi-en'); \
+MarianMTModel.from_pretrained('Helsinki-NLP/opus-mt-fi-en').save_pretrained('/app/models/opus-mt-fi-en'); \
+SentenceTransformer('TurkuNLP/sbert-uncased-finnish-paraphrase').save_pretrained('/app/models/sbert-uncased-finnish-paraphrase'); \
+SentenceTransformer('all-MiniLM-L6-v2').save_pretrained('/app/models/all-MiniLM-L6-v2')"
 
-# Download translation model
-RUN python -c "from transformers import MarianMTModel; MarianMTModel.from_pretrained('Helsinki-NLP/opus-mt-fi-en').save_pretrained('/app/models/opus-mt-fi-en')"
+# Clean caches to reduce image size
+RUN rm -rf ~/.cache/pip ~/.cache/huggingface
 
-# Download Finnish embedding model
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('TurkuNLP/sbert-uncased-finnish-paraphrase').save_pretrained('/app/models/sbert-uncased-finnish-paraphrase')"
+# =========================
+# Stage 2: Final image
+# =========================
+FROM python:3.13-slim
+WORKDIR /app
 
-# Download English embedding model
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2').save_pretrained('/app/models/all-MiniLM-L6-v2')"
+# Copy only the models from the builder
+COPY --from=builder /app/models /app/models
 
-# Copy the content of the local src directory to the working directory
+# Copy application code
 COPY . .
 
-# Command to run the application
+# Install runtime packages including uvicorn
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
+    fastapi uvicorn[standard] pydantic torch transformers sentence-transformers sentencepiece sacremoses deepl watchdog==4.0.0
+
+# Start the application
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001"]
