@@ -90,6 +90,10 @@ import-csv-old: ## Import "janky" CSV with old mode (usage: make import-csv-old 
 	@echo "📥 Importing $(FILE) to database using old mode (for Excel exports)..."
 	@docker-compose exec web python manage.py import_csv $(FILE) --mode old
 
+precompute-embeddings: ## Precompute embeddings for instruments
+	@echo "🧠 Precomputing embeddings..."
+	@docker-compose exec web python manage.py precompute_embeddings
+
 # Testing
 test: ## Run Django tests
 	@echo "🧪 Running tests..."
