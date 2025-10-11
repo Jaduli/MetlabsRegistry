@@ -13,7 +13,7 @@ class Command(BaseCommand):
 
         # TODO: batch prosessing, bulk update optimization, lower case check
         for instrument in instruments:
-            tuotenimi = instrument.tuotenimi
+            tuotenimi = instrument.tuotenimi.lower()
             
             # Check if translation and embeddings are already in cache or database for this tuotenimi
             if tuotenimi in translation_cache:
@@ -22,7 +22,7 @@ class Command(BaseCommand):
             else:
                 # Check if another instrument with the same tuotenimi already has valid data
                 existing_instrument_with_translation = Instrument.objects.filter(
-                    tuotenimi=tuotenimi
+                    tuotenimi__iexact=tuotenimi
                 ).exclude(
                     tuotenimi_en__in=["", "Translation Failed"]
                 ).exclude(
