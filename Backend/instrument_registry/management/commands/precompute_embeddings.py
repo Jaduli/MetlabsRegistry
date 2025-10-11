@@ -11,6 +11,7 @@ class Command(BaseCommand):
         # Create a cache for unique Finnish product names
         translation_cache = {}
 
+        # TODO: batch prosessing, bulk update optimization
         for instrument in instruments:
             tuotenimi = instrument.tuotenimi
             

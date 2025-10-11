@@ -41,6 +41,7 @@ translation_model_path = "/app/models/opus-mt-fi-en"
 translation_tokenizer = MarianTokenizer.from_pretrained(translation_model_path, local_files_only=True)
 translation_model = MarianMTModel.from_pretrained(translation_model_path, local_files_only=True)
 
+# TODO: Retry translation if fails
 def translate_fi_to_en(text: str) -> str:
     try:
         tokens = translation_tokenizer(text, return_tensors="pt", padding=True)
