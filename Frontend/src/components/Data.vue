@@ -160,7 +160,7 @@ defineExpose({
         <tbody>
           <tr  v-for="(item, index) in displayedData" @click="openOverlay(item)" :key="index">
             <td>
-              {{ item.tuotenimi }}
+              {{ store.locale === 'fi' ? item.tuotenimi : item.tuotenimi_en }}
             </td>
             <td>
               {{ item.merkki_ja_malli }}

@@ -23,6 +23,7 @@ def translate_fi_to_en(text: str) -> str:
         return "Translation Failed (no API key)"
 
     try:
+        # TODO: batch translation
         result = deepl_client.translate_text(text, target_lang="EN-US")
         translated_text = result.text.strip()
         print("text: " + translated_text)
@@ -97,6 +98,9 @@ async def process_text(input_text: InputText):
         if translated_text != "Translation Failed"
         else None
     )
+
+    # What if input_text contains ': ' ??
+    translated_text = translated_text.split(': ')[-1]
 
     return {
         "translated_text": translated_text,
