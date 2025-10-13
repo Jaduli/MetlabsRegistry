@@ -69,6 +69,11 @@ makemigrations: ## Create new Django migrations
 	@docker-compose exec web python manage.py makemigrations
 
 # Data management
+download-models: ## Download models for semantic search service
+	@echo "📥 Downloading models..."
+	@docker-compose run --rm semantic-search-service python download_models.py
+	@echo "✅ Models downloaded"
+
 export-csv: ## Export database to CSV
 	@echo "📤 Exporting database to CSV..."
 	@docker-compose exec web python manage.py export_csv

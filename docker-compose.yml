@@ -40,10 +40,24 @@ services:
       - DB_PORT=5432
 
   semantic-search-service:
-    build: ./semantic_search_service
+    build:
+      context: ./semantic_search_service
+      dockerfile: Dockerfile.dev
     container_name: semantic-search-service
     ports:
       - "8001:8001"
+    volumes:
+      - ./semantic_search_service:/app
+      - ./semantic_search_service/models:/app/models
+
+  # Prod
+  #semantic-search-service:
+    #build:
+      #context: ./semantic_search_service
+      #dockerfile: Dockerfile
+    #container_name: semantic-search-service
+    #ports:
+      #- "8001:8001"
 
 volumes:
   postgres_data_test:

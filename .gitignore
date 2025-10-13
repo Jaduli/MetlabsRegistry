@@ -5,4 +5,4 @@ venv/
 /env
 *.env
 *.csv
-
+semantic_search_service/models/
