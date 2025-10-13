@@ -158,6 +158,7 @@ class InstrumentSearch(APIView):
                 return Response({'message': 'could not generate embedding for search term'}, status=500)
 
             # Return only instruments that are withing similarity treshold
+            # TODO: add weighted semantic and fuzzy search
             instruments = Instrument.objects.annotate(
                 distance=CosineDistance(embedding_field, search_embedding)
             ).filter(
