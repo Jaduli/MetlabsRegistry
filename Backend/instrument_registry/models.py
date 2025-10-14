@@ -36,24 +36,6 @@ class Instrument(models.Model):
     embedding_en = VectorField(blank=True, null=True, dimensions=384)
     history = HistoricalRecords(excluded_fields=['embedding_fi', 'embedding_en'])
 
-    class Meta:
-        indexes = [
-            HnswIndex(
-                name='instrument_embedding_fi_index',
-                fields=['embedding_fi'],
-                m=16,
-                ef_construction=64,
-                opclasses=['vector_cosine_ops']
-            ),
-            HnswIndex(
-                name='instrument_embedding_en_index',
-                fields=['embedding_en'],
-                m=16,
-                ef_construction=64,
-                opclasses=['vector_cosine_ops']
-            )
-        ]
-
 # Manager model used for creating users
 class RegistryUserManager(BaseUserManager):
     def create_user(self, email, full_name, password=None, **other_fields):
