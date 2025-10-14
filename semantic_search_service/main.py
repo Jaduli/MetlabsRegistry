@@ -78,15 +78,15 @@ class InputText(BaseModel):
 #  Enndpoints
 # ==========================================================
 
-context_prefix_fi = "laboratorioinstrumentti: "
-context_prefix_en = "laboratory instrument: "
+""" context_prefix_fi = "laboratorioinstrumentti: "
+context_prefix_en = "laboratory instrument: " """
 
 #context_prefix = "lab equipment "
 #context_prefix = "scientific equipment "
 
 @app.post("/process")
 async def process_text(input_text: InputText):
-    fi_text = context_prefix_fi + input_text.text.strip()
+    fi_text = input_text.text.strip()
 
     # Translate using the active translation function
     translated_text = translate_fi_to_en(fi_text)
@@ -110,10 +110,10 @@ async def process_text(input_text: InputText):
 
 @app.post("/embed_fi")
 async def embed_fi(input_text: InputText):
-    embedding = embedding_model_fi.encode(context_prefix_fi + input_text.text.strip()).tolist()
+    embedding = embedding_model_fi.encode(input_text.text.strip()).tolist()
     return {"embedding": embedding}
 
 @app.post("/embed_en")
 async def embed_en(input_text: InputText):
-    embedding = embedding_model_en.encode(context_prefix_en + input_text.text.strip()).tolist()
+    embedding = embedding_model_en.encode(input_text.text.strip()).tolist()
     return {"embedding": embedding}
