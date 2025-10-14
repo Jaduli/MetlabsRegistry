@@ -44,11 +44,12 @@ services:
       context: ./semantic_search_service
       dockerfile: Dockerfile.dev
     container_name: semantic-search-service
+    user: "${UID}:${GID}"
     ports:
       - "8001:8001"
     volumes:
       - ./semantic_search_service:/app
-      - ./semantic_search_service/models:/app/models
+      - semantic-models-data:/app/models
 
   # Prod
   #semantic-search-service:
@@ -61,3 +62,4 @@ services:
 
 volumes:
   postgres_data_test:
+  semantic-models-data:
