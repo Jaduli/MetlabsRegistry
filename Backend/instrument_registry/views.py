@@ -163,7 +163,7 @@ class InstrumentSearch(APIView):
                 distance=CosineDistance(embedding_field, search_embedding)
             ).filter(
                 distance__lt=threshold
-            ).order_by('distance')
+            ).order_by('distance')[:30]
 
             serializer = InstrumentSerializer(instruments, many=True)
             return Response(serializer.data)
