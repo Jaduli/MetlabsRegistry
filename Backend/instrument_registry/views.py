@@ -120,6 +120,7 @@ class InstrumentCSV(APIView):
         copyfileobj(source, response)
         return response
 
+# TODO: cache for most popular searches?
 class InstrumentSearch(APIView):
     authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
@@ -133,8 +134,8 @@ class InstrumentSearch(APIView):
         
         # Define separate thresholds. English is slightly more lenient.
         # These values can be tuned after testing.
-        FINNISH_SIMILARITY_THRESHOLD = 0.10
-        ENGLISH_SIMILARITY_THRESHOLD = 0.25
+        FINNISH_SIMILARITY_THRESHOLD = 0.15
+        ENGLISH_SIMILARITY_THRESHOLD = 0.40
 
         try:
             if search_lang == 'fi':
@@ -163,7 +164,7 @@ class InstrumentSearch(APIView):
                 distance=CosineDistance(embedding_field, search_embedding)
             ).filter(
                 distance__lt=threshold
-            ).order_by('distance')[:30]
+            ).order_by('distance')[:60]
 
             serializer = InstrumentSerializer(instruments, many=True)
             return Response(serializer.data)
