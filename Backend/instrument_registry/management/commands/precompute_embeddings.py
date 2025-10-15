@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand
 from instrument_registry.models import Instrument
 import requests
 from django.db import transaction
+from django.db.models import Q
 
 class Command(BaseCommand):
     help = 'Pre-computes and stores embeddings and translations for all instruments'
@@ -13,18 +14,38 @@ class Command(BaseCommand):
             default=100,
             help='Number of instruments to process in a single batch.'
         )
+        # Might be useful for model update or data corruption
+        parser.add_argument(
+            '--force',
+            action='store_true',
+            help='Force re-processing of all instruments, even if already processed.'
+        )
 
     def handle(self, *args, **options):
         batch_size = options['batch_size']
-        instruments = list(Instrument.objects.all())
-        total_instruments = len(instruments)
+        force_reprocess = options['force']
+
+        if force_reprocess:
+            self.stdout.write(self.style.WARNING('Forcing re-processing of all instruments.'))
+            instruments_queryset = Instrument.objects.all()
+        else:
+            # Filter out instruments that have already been successfully processed
+            instruments_queryset = Instrument.objects.filter(
+                Q(tuotenimi_en__in=["", "Translation Failed"]) |
+                Q(embedding_fi__isnull=True) |
+                Q(embedding_en__isnull=True)
+            )
+            self.stdout.write(self.style.SUCCESS('Processing only instruments that need translation/embedding.'))
+
+        instruments = list(instruments_queryset)  # Fetch filtered instruments into memory
+        total_instruments_to_process = len(instruments)
         
-        # Create a cache for unique Finnish instrument names
+        # Create a cache for unique Finnish product names
         translation_cache = {}
         
-        self.stdout.write(self.style.SUCCESS(f'Starting to process {total_instruments} instruments in batches of {batch_size}.'))
+        self.stdout.write(self.style.SUCCESS(f'Starting to process {total_instruments_to_process} instruments in batches of {batch_size}.'))
 
-        for i in range(0, total_instruments, batch_size):
+        for i in range(0, total_instruments_to_process, batch_size):
             batch = instruments[i:i + batch_size]
             batch_tuotenimi_map = {instrument.tuotenimi.lower(): instrument for instrument in batch}
             unique_tuotenimi_in_batch = list(batch_tuotenimi_map.keys())
@@ -88,6 +109,6 @@ class Command(BaseCommand):
             
             with transaction.atomic():
                 Instrument.objects.bulk_update(instruments_to_update, ['tuotenimi_en', 'embedding_fi', 'embedding_en'])
-                self.stdout.write(self.style.SUCCESS(f'Batch {i//batch_size + 1}/{(total_instruments + batch_size - 1)//batch_size} processed and updated.'))
+                self.stdout.write(self.style.SUCCESS(f'Batch {i//batch_size + 1}/{(total_instruments_to_process + batch_size - 1)//batch_size} processed and updated.'))
             
         self.stdout.write(self.style.SUCCESS('Finished processing all instruments.'))
