@@ -6,5 +6,4 @@ transformers
 sentence-transformers
 sentencepiece
 sacremoses
-deepl
 watchdog==4.0.0

@@ -2,41 +2,14 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from sentence_transformers import SentenceTransformer
 from transformers import MarianMTModel, MarianTokenizer
-#import deepl
+from typing import List
+import torch
 
 app = FastAPI()
 
 # ==========================================================
 #  Translation setup
 # ==========================================================
-
-# ---- Option 1: DeepL SDK ----
-""" DEEPL_API_KEY = "edf6b7d5-6bfb-402d-9108-ae660096a672:fx"  # TODO: move to env file
-deepl_client = deepl.DeepLClient(DEEPL_API_KEY)
-
-def translate_fi_to_en(text: str) -> str:
-    
-    # Translates Finnish text to English using DeepL Free API via official SDK.
-    # Returns 'Translation Failed' if an error or invalid translation occurs.
-
-    if not DEEPL_API_KEY:
-        return "Translation Failed (no API key)"
-
-    try:
-        # TODO: batch translation
-        result = deepl_client.translate_text(text, target_lang="EN-US")
-        translated_text = result.text.strip()
-        print("text: " + translated_text)
-
-        # Simple sanity check
-        if len(translated_text) > 3 * len(text) or len(translated_text) > 100:
-            return "Translation Failed"
-        return translated_text
-
-    except Exception:
-        return "Translation Failed" """
-
-# ---- Option 2: Helsinki-NLP model ----
 
 translation_model_path = "/app/models/opus-mt-fi-en"
 translation_tokenizer = MarianTokenizer.from_pretrained(translation_model_path, local_files_only=True)
@@ -53,6 +26,45 @@ def translate_fi_to_en(text: str) -> str:
         return result
     except Exception:
         return "Translation Failed"
+    
+def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
+    """Batch translate Finnish texts to English efficiently"""
+    try:
+        # Tokenize all input texts at once
+        tokens = translation_tokenizer(
+            texts,
+            return_tensors="pt",
+            padding=True,
+            truncation=True
+        )
+
+        # Generate all translations (no gradients)
+        with torch.no_grad():
+            translated = translation_model.generate(**tokens)
+
+        # Batch decode all generated sequences
+        decoded_texts = translation_tokenizer.batch_decode(
+            translated,
+            skip_special_tokens=True,
+            clean_up_tokenization_spaces=True
+        )
+
+        # Optional cleanup and validation
+        results = []
+        for original, result in zip(texts, decoded_texts):
+            result = result.strip()
+            if len(result) > 3 * len(original) or len(result) > 100:
+                result = "Translation Failed"
+            else:
+                # If prefix is applied
+                result = result.split(': ')[-1]
+            results.append(result)
+
+        return results
+
+    except Exception:
+        # Return failure for all if translation fails
+        return ["Translation Failed"] * len(texts)
 
 
 # ==========================================================
@@ -74,6 +86,9 @@ embedding_model_en = SentenceTransformer(embedding_model_en_path, local_files_on
 class InputText(BaseModel):
     text: str
 
+class InputTexts(BaseModel):
+    texts: List[str]
+
 # ==========================================================
 #  Enndpoints
 # ==========================================================
@@ -88,7 +103,7 @@ context_prefix_en = "laboratory instrument: " """
 async def process_text(input_text: InputText):
     fi_text = input_text.text.strip()
 
-    # Translate using the active translation function
+    # Translate text
     translated_text = translate_fi_to_en(fi_text)
 
     # Generate embeddings
@@ -107,6 +122,44 @@ async def process_text(input_text: InputText):
         "embedding_fi": embedding_fi,
         "embedding_en": embedding_en,
     }
+
+@app.post("/process_batch")
+async def process_batch_text(input_texts: InputTexts):
+    """Batch process multiple texts for translations and embeddings"""
+    fi_texts = [text.strip() for text in input_texts.texts]
+
+    # Batch translate all Finnish texts to English
+    translated_texts = translate_fi_to_en_batch(fi_texts)
+
+    # Generate Finnish embeddings
+    embeddings_fi = embedding_model_fi.encode(
+        fi_texts, batch_size=64, show_progress_bar=False
+    )
+
+    # Generate English embeddings only for successful translations
+    valid_translations = [t for t in translated_texts if t != "Translation Failed"]
+    if valid_translations:
+        embeddings_en_valid = embedding_model_en.encode(
+            valid_translations, batch_size=64, show_progress_bar=False
+        )
+        # Build dictionary for quick lookup
+        en_embeddings_dict = {
+            text: emb.tolist() for text, emb in zip(valid_translations, embeddings_en_valid)
+        }
+    else:
+        en_embeddings_dict = {}
+
+    # Step 4: Combine results
+    results = []
+    for i, (fi_text, translated_text) in enumerate(zip(fi_texts, translated_texts)):
+        results.append({
+            "translated_text": translated_text,
+            "embedding_fi": embeddings_fi[i].tolist(),
+            "embedding_en": en_embeddings_dict.get(translated_text)
+            if translated_text != "Translation Failed" else None,
+        })
+
+    return results
 
 @app.post("/embed_fi")
 async def embed_fi(input_text: InputText):
