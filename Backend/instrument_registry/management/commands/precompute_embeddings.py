@@ -19,7 +19,7 @@ class Command(BaseCommand):
         instruments = list(Instrument.objects.all())
         total_instruments = len(instruments)
         
-        # Create a cache for unique Finnish insturment names
+        # Create a cache for unique Finnish instrument names
         translation_cache = {}
         
         self.stdout.write(self.style.SUCCESS(f'Starting to process {total_instruments} instruments in batches of {batch_size}.'))
@@ -30,14 +30,13 @@ class Command(BaseCommand):
             unique_tuotenimi_in_batch = list(batch_tuotenimi_map.keys())
             
             texts_to_process = []
-            instruments_to_update = []
 
             for tuotenimi in unique_tuotenimi_in_batch:
                 instrument = batch_tuotenimi_map[tuotenimi]
                 
                 # Check if translation and embeddings are already in cache or database for this tuotenimi
                 if tuotenimi in translation_cache:
-                    translated_text, embedding_fi, embedding_en = translation_cache[tuotenimi]
+                    pass  # Already cached, will be applied below
                 else:
                     # Check if another instrument with the same tuotenimi already has valid data
                     existing_instrument_with_translation = Instrument.objects.filter(
@@ -77,6 +76,7 @@ class Command(BaseCommand):
                     for text in texts_to_process:
                         translation_cache[text] = ("Translation Failed", None, None)
 
+            instruments_to_update = []
             for instrument in batch:
                 tuotenimi = instrument.tuotenimi.lower()
                 translated_text, embedding_fi, embedding_en = translation_cache.get(tuotenimi, ("Translation Failed", None, None))
