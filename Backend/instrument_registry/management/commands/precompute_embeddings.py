@@ -1,69 +1,93 @@
 from django.core.management.base import BaseCommand
 from instrument_registry.models import Instrument
 import requests
+from django.db import transaction
 
 class Command(BaseCommand):
     help = 'Pre-computes and stores embeddings and translations for all instruments'
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            '--batch-size',
+            type=int,
+            default=32,
+            help='Number of instruments to process in a single batch.'
+        )
+
     def handle(self, *args, **options):
-        instruments = Instrument.objects.all()
+        batch_size = options['batch_size']
+        instruments = list(Instrument.objects.all())
+        total_instruments = len(instruments)
         
-        # Create a cache for unique Finnish product names
+        # Create a cache for unique Finnish insturment names
         translation_cache = {}
+        
+        self.stdout.write(self.style.SUCCESS(f'Starting to process {total_instruments} instruments in batches of {batch_size}.'))
 
-        # TODO: batch prosessing, bulk update optimization, lower case check
-        for instrument in instruments:
-            tuotenimi = instrument.tuotenimi.lower()
+        for i in range(0, total_instruments, batch_size):
+            batch = instruments[i:i + batch_size]
+            batch_tuotenimi_map = {instrument.tuotenimi.lower(): instrument for instrument in batch}
+            unique_tuotenimi_in_batch = list(batch_tuotenimi_map.keys())
             
-            # Check if translation and embeddings are already in cache or database for this tuotenimi
-            if tuotenimi in translation_cache:
-                translated_text, embedding_fi, embedding_en = translation_cache[tuotenimi]
-                self.stdout.write(self.style.SUCCESS(f'Using cached data for: {tuotenimi}'))
-            else:
-                # Check if another instrument with the same tuotenimi already has valid data
-                existing_instrument_with_translation = Instrument.objects.filter(
-                    tuotenimi__iexact=tuotenimi
-                ).exclude(
-                    tuotenimi_en__in=["", "Translation Failed"]
-                ).exclude(
-                    embedding_fi__isnull=True
-                ).exclude(
-                    embedding_en__isnull=True
-                ).first()
+            texts_to_process = []
+            instruments_to_update = []
 
-                if existing_instrument_with_translation:
-                    translated_text = existing_instrument_with_translation.tuotenimi_en
-                    embedding_fi = existing_instrument_with_translation.embedding_fi
-                    embedding_en = existing_instrument_with_translation.embedding_en
-                    self.stdout.write(self.style.SUCCESS(f'Using existing database data for: {tuotenimi}'))
-                else:
-                    # If not in cache or database, call the semantic search service
-                    try:
-                        response = requests.post("http://semantic-search-service:8001/process", json={"text": tuotenimi})
-                        if response.status_code == 200:
-                            data = response.json()
-                            translated_text = data['translated_text']
-                            embedding_fi = data['embedding_fi']
-                            embedding_en = data['embedding_en']
-                            self.stdout.write(self.style.SUCCESS(f'Successfully processed instrument: {tuotenimi}'))
-                        else:
-                            translated_text = "Translation Failed"
-                            embedding_fi = None
-                            embedding_en = None
-                            self.stdout.write(self.style.ERROR(f'Error processing instrument: {tuotenimi} - Service returned status {response.status_code}'))
-                    except requests.exceptions.RequestException as e:
-                        translated_text = "Translation Failed"
-                        embedding_fi = None
-                        embedding_en = None
-                        self.stdout.write(self.style.ERROR(f'Error connecting to semantic search service for {tuotenimi}: {e}'))
+            for tuotenimi in unique_tuotenimi_in_batch:
+                instrument = batch_tuotenimi_map[tuotenimi]
                 
-                # Store results in cache
-                translation_cache[tuotenimi] = (translated_text, embedding_fi, embedding_en)
+                # Check if translation and embeddings are already in cache or database for this tuotenimi
+                if tuotenimi in translation_cache:
+                    translated_text, embedding_fi, embedding_en = translation_cache[tuotenimi]
+                else:
+                    # Check if another instrument with the same tuotenimi already has valid data
+                    existing_instrument_with_translation = Instrument.objects.filter(
+                        tuotenimi__iexact=tuotenimi
+                    ).exclude(
+                        tuotenimi_en__in=["", "Translation Failed"]
+                    ).exclude(
+                        embedding_fi__isnull=True
+                    ).exclude(
+                        embedding_en__isnull=True
+                    ).first()
 
-            # Update the current instrument
-            instrument.tuotenimi_en = translated_text
-            instrument.embedding_fi = embedding_fi
-            instrument.embedding_en = embedding_en
-            instrument.save()
+                    if existing_instrument_with_translation:
+                        translated_text = existing_instrument_with_translation.tuotenimi_en
+                        embedding_fi = existing_instrument_with_translation.embedding_fi
+                        embedding_en = existing_instrument_with_translation.embedding_en
+                        translation_cache[tuotenimi] = (translated_text, embedding_fi, embedding_en)
+                    else:
+                        texts_to_process.append(tuotenimi)
+                        
+            if texts_to_process:
+                try:
+                    response = requests.post("http://semantic-search-service:8001/process_batch", json={"texts": texts_to_process})
+                    if response.status_code == 200:
+                        batch_results = response.json()
+                        for text, result in zip(texts_to_process, batch_results):
+                            translated_text = result['translated_text']
+                            embedding_fi = result['embedding_fi']
+                            embedding_en = result['embedding_en']
+                            translation_cache[text] = (translated_text, embedding_fi, embedding_en)
+                    else:
+                        self.stdout.write(self.style.ERROR(f'Error processing batch - Service returned status {response.status_code}'))
+                        for text in texts_to_process:
+                            translation_cache[text] = ("Translation Failed", None, None)
+                except requests.exceptions.RequestException as e:
+                    self.stdout.write(self.style.ERROR(f'Error connecting to semantic search service for batch: {e}'))
+                    for text in texts_to_process:
+                        translation_cache[text] = ("Translation Failed", None, None)
+
+            for instrument in batch:
+                tuotenimi = instrument.tuotenimi.lower()
+                translated_text, embedding_fi, embedding_en = translation_cache.get(tuotenimi, ("Translation Failed", None, None))
+                
+                instrument.tuotenimi_en = translated_text
+                instrument.embedding_fi = embedding_fi
+                instrument.embedding_en = embedding_en
+                instruments_to_update.append(instrument)
+            
+            with transaction.atomic():
+                Instrument.objects.bulk_update(instruments_to_update, ['tuotenimi_en', 'embedding_fi', 'embedding_en'])
+                self.stdout.write(self.style.SUCCESS(f'Batch {i//batch_size + 1}/{(total_instruments + batch_size - 1)//batch_size} processed and updated.'))
             
         self.stdout.write(self.style.SUCCESS('Finished processing all instruments.'))
