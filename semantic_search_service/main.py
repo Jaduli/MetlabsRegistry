@@ -131,16 +131,18 @@ async def process_batch_text(input_texts: InputTexts):
     # Batch translate all Finnish texts to English
     translated_texts = translate_fi_to_en_batch(fi_texts)
 
+    BATCH_SIZE = 100
+
     # Generate Finnish embeddings
     embeddings_fi = embedding_model_fi.encode(
-        fi_texts, batch_size=64, show_progress_bar=False
+        fi_texts, batch_size=BATCH_SIZE, show_progress_bar=False
     )
 
     # Generate English embeddings only for successful translations
     valid_translations = [t for t in translated_texts if t != "Translation Failed"]
     if valid_translations:
         embeddings_en_valid = embedding_model_en.encode(
-            valid_translations, batch_size=64, show_progress_bar=False
+            valid_translations, batch_size=BATCH_SIZE, show_progress_bar=False
         )
         # Build dictionary for quick lookup
         en_embeddings_dict = {

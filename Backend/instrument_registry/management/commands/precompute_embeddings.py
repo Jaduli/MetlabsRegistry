@@ -10,7 +10,7 @@ class Command(BaseCommand):
         parser.add_argument(
             '--batch-size',
             type=int,
-            default=32,
+            default=100,
             help='Number of instruments to process in a single batch.'
         )
 
