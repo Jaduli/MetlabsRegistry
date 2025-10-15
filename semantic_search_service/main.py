@@ -137,7 +137,6 @@ async def process_text(input_text: InputText):
         "embedding_en": embedding_en,
     }
 
-
 @app.post("/process_batch")
 async def process_batch_text(input_texts: InputTexts):
     """Batch process multiple texts for translations and embeddings"""
@@ -152,7 +151,7 @@ async def process_batch_text(input_texts: InputTexts):
     embeddings_fi = embedding_model_fi.encode(
         input_texts.texts, batch_size=BATCH_SIZE, show_progress_bar=False
     )
-
+    
     # Generate English embeddings only for successful translations
     valid_translations = [t for t in translated_texts if t != "Translation Failed"]
     if valid_translations:
