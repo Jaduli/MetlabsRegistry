@@ -176,17 +176,18 @@ export default {
       </div>
 
     </li>
+    <button v-if="filters.some(f => f.selected)" type="button" class="btn btn-primary" @click="clearAllFilters">{{$t('message.nollaa_suodattimet')}}</button>
   </ul>
-  <button v-if="filters.some(f => f.selected)" type="button" class="btn btn-primary" @click="clearAllFilters">{{$t('message.nollaa_suodattimet')}}</button>
 </template>
 
 <style scoped>
 .filter-wrapper {
   display: flex;
-  width: fit-content;
-  flex-direction: row;
-  height: 40px;
+  justify-content: center;  /* center all filters horizontally */
+  flex-wrap: wrap;          /* allow wrapping when screen is too small */
   gap: 0.5rem;
+  padding: 0;
+  margin: 0 auto;           /* center the row in its container */
 }
 
 .filter-wrapper .filter-slot {
@@ -194,20 +195,22 @@ export default {
 }
 
 .filter-wrapper .d-toggle {
-  width: 150px;
+  width: 150px;         /* don't shrink below this */
   height: 40px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-radius: 8px;
   background-color: white;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
-.filter-wrapper .filter-slot {
-  flex: 1;
+filter-wrapper .filter-slot {
+  display: flex;
+  flex: 1 1 calc(25% - 0.5rem);
+  min-width: 180px;
   position: relative;
 }
 
@@ -224,7 +227,8 @@ export default {
 }
 
 .btn-primary {
-  margin-left: 0.5rem;
+  width: fit-content;
+  height: fit-content;
 }
 
 ul {

@@ -2,6 +2,8 @@ export default {
 	message: {
 	  suodatin: 'Suodattimet',
 	  haku_painike: 'Hae',
+	  tarkennettu_haku: 'TARKENNETTU HAKU',
+	  perushaku: 'PERUSHAKU',
 	  placeholder: 'Hakusana',
 	  yksikko: 'Yksikkö',
 	  huone: 'Huone',

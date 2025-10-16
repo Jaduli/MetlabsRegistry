@@ -5,7 +5,7 @@ import UserData from '@/components/UserData.vue';
 import { useDataStore } from '@/stores/data';
 import { useUserStore } from '@/stores/user';
 import { useI18n } from 'vue-i18n';
-import Search from '@/components/Search.vue';
+import UserSearch from '@/components/UserSearch.vue';
 
 const { t } = useI18n();
 
@@ -41,11 +41,7 @@ onMounted(async () => {
       </li>
     </ul>
     <div class="admindata">
-      <Search 
-        class="user-search-component" 
-        :searchFunction="userStore.searchData" 
-        cookieName="UserSearchTerm" 
-      />
+      <UserSearch class="user-search-component" />
       <UserData />
     </div>
   </main>

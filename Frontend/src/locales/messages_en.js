@@ -2,6 +2,8 @@ export default {
 	message: {
 	  suodatin: 'Filters',
 	  haku_painike: 'Search',
+	  tarkennettu_haku: 'ADVANCED SEARCH',
+	  perushaku: 'SIMPLE SEARCH',
 	  placeholder: 'Search term',
 	  yksikko: 'Unit',
 	  huone: 'Room',

@@ -1,15 +1,21 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { useUserStore } from '@/stores/user';
+import { ref, onMounted, watch } from 'vue';
+
+const store = useUserStore();
 
 const searchTerm = ref('');
+let searchTimeout = null;
 
-const props = defineProps({
-  searchFunction: Function,
-  cookieName: String
-})
+watch(searchTerm, (newSearchTerm) => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => {
+    performSearch();
+  }, 200); // Debounce so no unnecessary filtering on every keystroke
+});
 
 const performSearch = () => {
-   props.searchFunction(searchTerm.value);
+   store.searchData(searchTerm.value);
 };
 
 const clearSearch = () => {
@@ -19,7 +25,7 @@ const clearSearch = () => {
 
 // Check for active search terms on page load
 onMounted(() => {
-  const match = document.cookie.match(new RegExp(`${props.cookieName}=([^;]+)`));
+  const match = document.cookie.match(/UserSearchTerm=([^;]+)/);
   if (match) {
     searchTerm.value = decodeURIComponent(match[1]);
   }

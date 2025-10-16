@@ -1,6 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import Search from "@/components/Search.vue";
+import Search from "@/components/UserSearch.vue";
 import { useDataStore } from "@/stores/data";
 
 const searchDataMock = vi.fn();
