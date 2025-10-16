@@ -133,7 +133,6 @@ async def process_batch_text(input_texts: InputTexts):
     translated_texts = translate_fi_to_en_batch(prefix_texts)
 
     BATCH_SIZE = 100
-
     # Generate Finnish embeddings
     embeddings_fi = embedding_model_fi.encode(
         input_texts.texts, batch_size=BATCH_SIZE, show_progress_bar=False

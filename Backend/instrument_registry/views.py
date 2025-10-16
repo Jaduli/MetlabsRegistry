@@ -143,8 +143,8 @@ class InstrumentSearch(APIView):
         
         # Define separate thresholds. English is slightly more lenient.
         # These values can be tuned after testing.
-        FINNISH_SIMILARITY_THRESHOLD = 0.15
-        ENGLISH_SIMILARITY_THRESHOLD = 0.40
+        FINNISH_SIMILARITY_THRESHOLD = 0.20
+        ENGLISH_SIMILARITY_THRESHOLD = 0.50
 
         try:
             if search_lang == 'fi':

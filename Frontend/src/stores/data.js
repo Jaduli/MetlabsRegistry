@@ -201,7 +201,9 @@ export const useDataStore = defineStore('dataStore', () => {
       }
     }
 
-    // Fallback to semantic search if no results from traditional search
+    // Fallback to semantic search if not enough results from traditional search
+    // The issue is that semantic search works only on tuotenimi but there is currently 
+    // no way to know if user is searching based on it
     if (results.length < 15 && lowerSearch) {
       console.log("fallback");
       
@@ -211,7 +213,7 @@ export const useDataStore = defineStore('dataStore', () => {
           params: { q: searchTerm.value, lang: lang },
           withCredentials: true
         });
-        results = semanticRes.data;
+        results = results.concat(semanticRes.data);
       } catch (error) {
         console.error("Error during semantic search fallback:", error);
       }
