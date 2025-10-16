@@ -6,7 +6,6 @@ import requests
 class InstrumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Instrument
-<<<<<<< HEAD
         exclude = ['embedding_fi', 'embedding_en']
 
     def create(self, validated_data):
@@ -20,10 +19,7 @@ class InstrumentSerializer(serializers.ModelSerializer):
             self.update_embeddings(instrument)
         return instrument
 
-<<<<<<< HEAD
     # TODO: make asynchronic
-=======
->>>>>>> 8332755 (Wokring backend for english/finnish semantic search)
     def update_embeddings(self, instrument):
         try:
             response = requests.post("http://semantic-search-service:8001/process", json={"text": instrument.tuotenimi})
@@ -36,12 +32,6 @@ class InstrumentSerializer(serializers.ModelSerializer):
         except requests.exceptions.RequestException as e:
             # Handle connection errors here
             print(f"Error connecting to semantic search service: {e}")
-<<<<<<< HEAD
-=======
-        exclude = ['embedding']
->>>>>>> 5368918 (precomputed vectors in pgvector field)
-=======
->>>>>>> 8332755 (Wokring backend for english/finnish semantic search)
 
 # Instrument serializer for CSV import/export.
 class InstrumentCSVSerializer(serializers.ModelSerializer):

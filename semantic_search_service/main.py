@@ -67,17 +67,6 @@ def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
         # Return failure for all if translation fails
         return ["Translation Failed"] * len(texts)
 
-def translate_fi_to_en(text: str) -> str:
-    try:
-        tokens = translation_tokenizer(text, return_tensors="pt", padding=True)
-        translated = translation_model.generate(**tokens)
-        result = translation_tokenizer.decode(translated[0], skip_special_tokens=True).strip()
-        if len(result) > 3 * len(text) or len(result) > 100:
-            return "Translation Failed"
-        return result
-    except Exception:
-        return "Translation Failed"
-
 # ==========================================================
 #  Embedding setup
 # ==========================================================
