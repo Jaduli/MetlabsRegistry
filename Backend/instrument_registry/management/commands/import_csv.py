@@ -112,7 +112,7 @@ def _to_Instrument(row: dict) -> Instrument:
 
 		# Get the value from the row using Excel column name
 		if excel_col and excel_col in row:
-			value = row[excel_col]
+			value = row[excel_col].strip()
 		else:
 			value = ""  # Default empty value for missing columns
 

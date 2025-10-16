@@ -134,6 +134,10 @@ class InstrumentSearch(APIView):
         search_term = request.query_params.get('q', None)
         search_lang = request.query_params.get('lang')
 
+        # Strip quotes if present, to handle cases like lang="fi" in URL
+        if isinstance(search_lang, str):
+            search_lang = search_lang.strip('"\'')
+
         if not search_term:
             return Response({'message': 'search term not provided'}, status=400)
         

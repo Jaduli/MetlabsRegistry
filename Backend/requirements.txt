@@ -11,6 +11,7 @@ tzdata==2025.1
 parameterized==0.9.0
 watchdog==4.0.0
 <<<<<<< HEAD
+<<<<<<< HEAD
 pgvector
 requests
 =======
@@ -28,3 +29,7 @@ pgvector
 requests
 >>>>>>> edc866b (Wokring backend for english/finnish semantic search)
 >>>>>>> 8332755 (Wokring backend for english/finnish semantic search)
+=======
+pgvector
+requests
+>>>>>>> f9f60ec (cooking)

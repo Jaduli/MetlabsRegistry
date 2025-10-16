@@ -84,8 +84,31 @@ function getSortClass(columnKey) {
 // Sort visible data
 // Active sorting mode sorts data before paging
 const displayedData = computed(() => {
-  // The store's data.value is already paginated and sorted by updateVisibleData
-  return store.data
+  // Perusaineiston haku
+  // Retrieve base data
+  let baseData = store.searchedData || []
+  if (!sortColumn.value || sortDirection.value === 'none') {
+    // Ilman lajittelua sivutetaan normaalisti
+    // Without sorting page normally
+    return store.data
+  }
+  else {
+    // Tehdään kopio kokonaisdatasta
+    // Make a copy of all data
+    let sorted = [...baseData]
+    const key = headerToKey[sortColumn.value] || sortColumn.value
+    sorted.sort((a, b) => {
+      const valA = (a[key] || '').toString().toLowerCase()
+      const valB = (b[key] || '').toString().toLowerCase()
+      const comp = valA.localeCompare(valB)
+      return sortDirection.value === 'asc' ? comp : -comp
+    })
+    // Käytetään normaalia sivutusta
+    // Use normal paging
+    const start = (store.currentPage - 1) * 15
+    const end = store.currentPage * 15
+    return sorted.slice(start, end)
+  }
 })
 
 

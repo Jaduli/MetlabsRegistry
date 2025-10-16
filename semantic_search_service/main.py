@@ -23,7 +23,8 @@ def translate_fi_to_en(text: str) -> str:
         result = translation_tokenizer.decode(translated[0], skip_special_tokens=True).strip()
         if len(result) > 3 * len(text) or len(result) > 100:
             return "Translation Failed"
-        return result
+        # If prefix is applied
+        result = result.split(': ')[-1]
     except Exception:
         return "Translation Failed"
     
@@ -128,9 +129,6 @@ async def process_text(input_text: InputText):
         else None
     )
 
-    # What if input_text contains ': ' ??
-    translated_text = translated_text.split(': ')[-1]
-
     return {
         "translated_text": translated_text,
         "embedding_fi": embedding_fi,
@@ -165,7 +163,7 @@ async def process_batch_text(input_texts: InputTexts):
     else:
         en_embeddings_dict = {}
 
-    # Step 4: Combine results
+    # Combine results
     results = []
     for i, (fi_text, translated_text) in enumerate(zip(input_texts.texts, translated_texts)):
         results.append({

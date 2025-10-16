@@ -127,6 +127,7 @@ export default {
 	  "Maintenance contract ends",
 	  "Previous maintenance",
 	  "Next maintenance",
-	  "Status"
+	  "Status",
+	  "Product name English"
 	]
 }

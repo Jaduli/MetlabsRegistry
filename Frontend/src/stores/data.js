@@ -20,6 +20,7 @@ export const useDataStore = defineStore('dataStore', () => {
   const sortColumn = ref('')
   const sortDirection = ref('none')
   const searchTerm = ref('')
+  const isLoading = ref(false) // New ref for loading state
   const filterValues = ref({
   yksikko: null,
   huone: null,
@@ -28,8 +29,8 @@ export const useDataStore = defineStore('dataStore', () => {
 })
  
   const updateVisibleData = () => {
-    // Use filteredData as the base for display, as it reflects current filters
-    let displayData = [...filteredData.value]
+    // Tehdään kopio hakutuloksista
+    let displayData = [...searchedData.value]
     
     // Jos lajittelukriteeri on asetettu, lajitellaan data
     if (sortColumn.value && sortDirection.value !== 'none') {
@@ -43,7 +44,6 @@ export const useDataStore = defineStore('dataStore', () => {
     
     // Tehdään sivutus lopuksi
     data.value = displayData.slice((currentPage.value - 1) * 15, currentPage.value * 15)
-    numberOfPages.value = Math.ceil(displayData.length / 15) // Update number of pages based on filtered data
   }
 
   const matchesBooleanQuery = (item, query) => {
@@ -88,24 +88,19 @@ export const useDataStore = defineStore('dataStore', () => {
 
   const fetchData = async () => {
     try {
-      let url = '/api/instruments/'
-      if (searchTerm.value) {
-        url = `/api/instruments/search/?q=${encodeURIComponent(searchTerm.value)}&lang=${locale.value}`
-      }
-      const res = await axios.get(url, {
+      const res = await axios.get('/api/instruments/', {
         withCredentials: true
       });
-      
-      const fetchedInstruments = searchTerm.value ? res.data.map(item => item.instrument) : res.data;
-
-      originalData.value = fetchedInstruments
-      filteredData.value = fetchedInstruments // Initially, filteredData is all fetched data
-      searchedData.value = fetchedInstruments // Initially, searchedData is all fetched data
-      updateVisibleData() // Call to update data.value and numberOfPages
+      originalData.value = res.data
+      data.value = res.data.slice(0, 15)
+      numberOfPages.value = Math.ceil(res.data.length / 15)
+      searchedData.value = res.data
+      filteredData.value = res.data
     } catch (error) {
-      console.error("Error fetching data:", error); // Add logging for fetch errors
+      // Error fetching data
     }
   }
+
   const deleteObject = async (id) => {
     originalData.value = originalData.value.filter(o => o.id !== id)
     filteredData.value = filteredData.value.filter(o => o.id !== id)
@@ -159,13 +154,12 @@ export const useDataStore = defineStore('dataStore', () => {
     applySearchAndFilter()
 }
 
-  const applySearchAndFilter = () => { // Made synchronous as backend handles search
-    // Data is already searched by backend if searchTerm.value is present
-    // Otherwise, originalData.value is the full list
-    const dataToFilter = searchTerm.value ? searchedData.value : originalData.value;
+  const applySearchAndFilter = async () => { // Made synchronous as backend handles search
+    isLoading.value = true // Set loading to true
+    const lowerSearch = searchTerm.value.toLowerCase()
 
     // Apply filters
-    let currentData = dataToFilter.filter(item => {
+    const filtered = originalData.value.filter(item => {
       let match = true
       if (filterValues.value.yksikko)
         match = match && item.yksikko === filterValues.value.yksikko
@@ -206,10 +200,29 @@ export const useDataStore = defineStore('dataStore', () => {
         )
       }
     }
+
+    // Fallback to semantic search if no results from traditional search
+    if (results.length < 15 && lowerSearch) {
+      console.log("fallback");
+      
+      try {
+        const lang = locale.value === 'fi' ? 'fi' : 'en'; // Determine language
+        const semanticRes = await axios.get('/api/instruments/search/', {
+          params: { q: searchTerm.value, lang: lang },
+          withCredentials: true
+        });
+        results = semanticRes.data;
+      } catch (error) {
+        console.error("Error during semantic search fallback:", error);
+      }
+    }
+
     searchedData.value = results
     currentPage.value = 1
-    
-    updateVisibleData() // Update data.value and numberOfPages
+    numberOfPages.value = Math.ceil(results.length / 15)
+
+    updateVisibleData()
+    isLoading.value = false // Set loading to false
   }
 
   // Function for data initialization based on active filters
@@ -277,6 +290,7 @@ export const useDataStore = defineStore('dataStore', () => {
     sortColumn, 
     sortDirection,
     initializePageFromCookies,
-    locale // Expose locale
+    locale,
+    isLoading // Expose isLoading
   }
 })
