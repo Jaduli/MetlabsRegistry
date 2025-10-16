@@ -2,6 +2,7 @@ import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import axios from 'axios'
 import { useI18n } from 'vue-i18n'
+import Fuse from 'fuse.js'
 
 import { parseQueryToRpn, evaluateRpnBoolean } from '../searchUtils/index'
 
@@ -180,42 +181,48 @@ export const useDataStore = defineStore('dataStore', () => {
       const hasBooleanOperator = /\b(AND|OR|NOT)\b/i.test(searchTerm.value) || /\b[A-Za-z_][A-Za-z0-9_]*\s*:/i.test(searchTerm.value)
       if (hasBooleanOperator) {
         results = filtered.filter((item) => matchesBooleanQuery(item, searchTerm.value))
-      } else { 
-        results = filtered.filter((item) =>
-          (item.id.toString().includes(lowerSearch)) ||
-          (item.tay_numero && item.tay_numero.toLowerCase().includes(lowerSearch)) ||
-          (item.sarjanumero && item.sarjanumero.toLowerCase().includes(lowerSearch)) ||
-          (item.toimituspvm && item.toimituspvm.toString().toLowerCase().includes(lowerSearch)) ||
-          (item.toimittaja && item.toimittaja.toLowerCase().includes(lowerSearch)) ||
-          (item.lisatieto && item.lisatieto.toLowerCase().includes(lowerSearch)) ||
-          (item.vanha_sijainti && item.vanha_sijainti.toLowerCase().includes(lowerSearch)) ||
-          (item.tuotenimi && item.tuotenimi.toLowerCase().includes(lowerSearch)) ||
-          (item.merkki_ja_malli && item.merkki_ja_malli.toLowerCase().includes(lowerSearch)) ||
-          (item.yksikko && item.yksikko.toLowerCase().includes(lowerSearch)) ||
-          (item.kampus && item.kampus.toLowerCase().includes(lowerSearch)) ||
-          (item.rakennus && item.rakennus.toLowerCase().includes(lowerSearch)) ||
-          (item.huone && item.huone.toLowerCase().includes(lowerSearch)) ||
-          (item.vastuuhenkilo && item.vastuuhenkilo.toLowerCase().includes(lowerSearch)) ||
-          (item.tilanne && item.tilanne.toLowerCase().includes(lowerSearch))
-        )
-      }
-    }
+      } else {
+        const fuseOptions = {
+          keys: [
+            'tay_numero',
+            'sarjanumero',
+            'toimituspvm',
+            'toimittaja',
+            'lisatieto',
+            'vanha_sijainti',
+            'tuotenimi',
+            'tuotenimi_en',
+            'merkki_ja_malli',
+            'yksikko',
+            'kampus',
+            'rakennus',
+            'huone',
+            'vastuuhenkilo',
+            'tilanne'
+          ],
+          threshold: 0.1, // 0.0 is exact match, 1.0 is a very loose match
+          ignoreLocation: true,
+          findAllMatches: true,
+          includeScore: true
+        };
+        const fuse = new Fuse(filtered, fuseOptions);
+        results = fuse.search(searchTerm.value).map(result => result.item);
 
-    // Fallback to semantic search if not enough results from traditional search
-    // The issue is that semantic search works only on tuotenimi but there is currently 
-    // no way to know if user is searching based on it
-    if (results.length < 15 && lowerSearch) {
-      console.log("fallback");
-      
-      try {
-        const lang = locale.value === 'fi' ? 'fi' : 'en'; // Determine language
-        const semanticRes = await axios.get('/api/instruments/search/', {
-          params: { q: searchTerm.value, lang: lang },
-          withCredentials: true
-        });
-        results = results.concat(semanticRes.data);
-      } catch (error) {
-        console.error("Error during semantic search fallback:", error);
+        // Currently only for en
+        if (results.length < 15) {
+          console.log("fallback");
+          
+          try {
+            const lang = locale.value === 'fi' ? 'fi' : 'en'; // Determine language
+            const semanticRes = await axios.get('/api/instruments/search/', {
+              params: { q: searchTerm.value, lang: lang },
+              withCredentials: true
+            });
+            results = results.concat(semanticRes.data);
+          } catch (error) {
+            console.error("Error during semantic search fallback:", error);
+          }
+        }
       }
     }
 
