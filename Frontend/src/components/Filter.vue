@@ -195,7 +195,7 @@ export default {
 }
 
 .filter-wrapper .d-toggle {
-  width: 150px;         /* don't shrink below this */
+  width: 160px;         /* don't shrink below this */
   height: 40px;
   display: flex;
   align-items: center;
