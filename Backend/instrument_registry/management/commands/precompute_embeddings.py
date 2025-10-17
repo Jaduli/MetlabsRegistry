@@ -1,8 +1,29 @@
 from django.core.management.base import BaseCommand
 from instrument_registry.models import Instrument
 import requests
+from requests.adapters import HTTPAdapter
+from requests.packages.urllib3.util.retry import Retry
 from django.db import transaction
 from django.db.models import Q
+
+def requests_retry_session(
+    retries=3,
+    backoff_factor=0.3,
+    status_forcelist=(500, 502, 504),
+    session=None,
+):
+    session = session or requests.Session()
+    retry = Retry(
+        total=retries,
+        read=retries,
+        connect=retries,
+        backoff_factor=backoff_factor,
+        status_forcelist=status_forcelist,
+    )
+    adapter = HTTPAdapter(max_retries=retry)
+    session.mount('http://', adapter)
+    session.mount('https://', adapter)
+    return session
 
 class Command(BaseCommand):
     help = 'Pre-computes and stores embeddings and translations for all instruments'
@@ -81,23 +102,30 @@ class Command(BaseCommand):
                         
             if texts_to_process:
                 try:
-                    response = requests.post("http://semantic-search-service:8001/process_batch", json={"texts": texts_to_process})
-                    if response.status_code == 200:
-                        batch_results = response.json()
-                        for text, result in zip(texts_to_process, batch_results):
-                            translated_text = result['translated_text']
-                            embedding_fi = result['embedding_fi']
-                            embedding_en = result['embedding_en']
-                            translation_cache[text] = (translated_text, embedding_fi, embedding_en)
-                    else:
-                        self.stdout.write(self.style.ERROR(f'Error processing batch - Service returned status {response.status_code}'))
-                        for text in texts_to_process:
-                            translation_cache[text] = ("Translation Failed", None, None)
+                    session = requests_retry_session()
+                    response = session.post(
+                        "http://semantic-search-service:8001/process_batch", 
+                        json={"texts": texts_to_process},
+                        timeout=30  # Add a timeout
+                    )
+                    response.raise_for_status()  # Raise an exception for bad status codes
+                    
+                    batch_results = response.json()
+                    for text, result in zip(texts_to_process, batch_results):
+                        translated_text = result['translated_text']
+                        embedding_fi = result['embedding_fi']
+                        embedding_en = result['embedding_en']
+                        translation_cache[text] = (translated_text, embedding_fi, embedding_en)
+
                 except requests.exceptions.RequestException as e:
                     self.stdout.write(self.style.ERROR(f'Error connecting to semantic search service for batch: {e}'))
                     for text in texts_to_process:
                         translation_cache[text] = ("Translation Failed", None, None)
-
+                except Exception as e:
+                    self.stdout.write(self.style.ERROR(f'An unexpected error occurred: {e}'))
+                    for text in texts_to_process:
+                        translation_cache[text] = ("Translation Failed", None, None)
+            
             instruments_to_update = []
             for instrument in batch:
                 tuotenimi = instrument.tuotenimi.lower()

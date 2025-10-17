@@ -1,12 +1,27 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from sentence_transformers import SentenceTransformer
 from transformers import MarianMTModel, MarianTokenizer
 from typing import List
 import torch
 import os, gc
+import logging
+import sys
 
 app = FastAPI()
+
+# ==========================================================
+# Logging setup
+# ==========================================================
+# Configure logging
+log_formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+
+# Add a handler to output to stdout
+handler = logging.StreamHandler(sys.stdout)
+handler.setFormatter(log_formatter)
+logger.addHandler(handler)
 
 # ========================================================== 
 # Memory optimization settings
@@ -47,7 +62,8 @@ def translate_fi_to_en(text: str) -> str:
         # If prefix is applied
         result = result.split(': ')[-1]
         return result
-    except Exception:
+    except Exception as e:
+        logger.error(f"Translation failed for text: '{text}'. Error: {e}", exc_info=True)
         return "Translation Failed"
     
 def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
@@ -87,7 +103,8 @@ def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
 
         return results
 
-    except Exception:
+    except Exception as e:
+        logger.error(f"Batch translation failed for {len(texts)} texts. Error: {e}", exc_info=True)
         # Return failure for all if translation fails
         return ["Translation Failed"] * len(texts)
 
@@ -171,9 +188,16 @@ async def process_text(input_text: InputText):
         "embedding_en": embedding_en,
     }
 
+MAX_BATCH_SIZE = 256
+
 @app.post("/process_batch")
 async def process_batch_text(input_texts: InputTexts):
     """Batch process multiple texts for translations and embeddings"""
+    if len(input_texts.texts) > MAX_BATCH_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Payload too large. Maximum batch size is {MAX_BATCH_SIZE}."
+        )
     prefix_texts = [context_prefix_fi + text.strip() for text in input_texts.texts]
 
     # Batch translate all Finnish texts to English
