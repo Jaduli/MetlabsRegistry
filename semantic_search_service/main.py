@@ -119,7 +119,7 @@ embedding_model_en.eval()
 # Memory cleanup utility
 # ==========================================================
 def cleanup_memory():
-    """Force memory cleanup"""
+    """Force memory cleanup garbage collection"""
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()

@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import axios from 'axios'
 import { useI18n } from 'vue-i18n'
 import Fuse from 'fuse.js'
+import leven from 'leven'
 
 import { parseQueryToRpn, evaluateRpnBoolean } from '../searchUtils/index'
 
@@ -185,10 +186,10 @@ export const useDataStore = defineStore('dataStore', () => {
       } else {
         const fuseOptions = {
           keys: [
-            { name: 'tuotenimi', weight: 4 },
+            { name: 'tuotenimi', weight: 5 },
             { name: 'tuotenimi_en', weight: 2 },
             { name: 'merkki_ja_malli', weight: 3 },
-            { name: 'tay_numero', weight: 2 },
+            { name: 'tay_numero', weight: 4 },
             { name: 'sarjanumero', weight: 2 },
             { name: 'vastuuhenkilo', weight: 1},
             { name: 'tilanne', weight: 1 },
@@ -200,12 +201,40 @@ export const useDataStore = defineStore('dataStore', () => {
             { name: 'huone', weight: 0.5 },
             { name: 'lisatieto', weight: 0.2 },
           ],
-            threshold: 0.2,
+            threshold: 0.2, // 0.0 exact match, 1.0 loose match
             findAllMatches: true,
             minMatchCharLength: 3,
+            ignoreLocation: true,
+            shouldSort: false,
+            includeMatches: true,
         };
+        
         const fuse = new Fuse(filtered, fuseOptions);
-        results = fuse.search(searchTerm.value).map(result => result.item);
+        const fuseResults = fuse.search(searchTerm.value);
+
+        results = fuseResults
+          .map(r => {
+            // Find the most relevant matched key (highest weight)
+            let matchedField = 'tuotenimi';
+            if (r.matches && r.matches.length > 0) {
+              // Find match with highest weight
+              matchedField = r.matches.reduce((best, current) => {
+                const currentWeight = fuseOptions.keys.find(k => k.name === current.key)?.weight || 0;
+                const bestWeight = fuseOptions.keys.find(k => k.name === best.key)?.weight || 0;
+                return currentWeight > bestWeight ? current : best;
+              }).key;
+            }
+
+            // Compute Levenshtein distance to the search term for the matched field
+            const fieldValue = (r.item[matchedField] || '').toLowerCase();
+            return {
+              ...r,
+              distance: leven(lowerSearch, fieldValue),
+              matchedField
+            };
+          })
+          .sort((a, b) => a.distance - b.distance) // smaller distance = closer match
+          .map(r => r.item);
 
         // Currently only for en
         if (results.length < 15) {
