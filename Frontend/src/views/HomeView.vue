@@ -59,7 +59,7 @@ function handleNewInstrument(item) {
 
 .actions-wrapper > div:last-child {
   position: absolute;
-  right: 0.5rem;
+  right: 1rem;
   display: flex;
   align-items: center;
   flex-shrink: 0;
