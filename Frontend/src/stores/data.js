@@ -157,7 +157,8 @@ export const useDataStore = defineStore('dataStore', () => {
 
   const applySearchAndFilter = async () => { // Made synchronous as backend handles search
     isLoading.value = true // Set loading to true
-    const lowerSearch = searchTerm.value.toLowerCase()
+    const searchValue = searchTerm.value.trim()
+    const lowerSearch = searchValue.toLowerCase()
 
     // Apply filters
     const filtered = originalData.value.filter(item => {
@@ -184,26 +185,24 @@ export const useDataStore = defineStore('dataStore', () => {
       } else {
         const fuseOptions = {
           keys: [
-            'tay_numero',
-            'sarjanumero',
-            'toimituspvm',
-            'toimittaja',
-            'lisatieto',
-            'vanha_sijainti',
-            'tuotenimi',
-            'tuotenimi_en',
-            'merkki_ja_malli',
-            'yksikko',
-            'kampus',
-            'rakennus',
-            'huone',
-            'vastuuhenkilo',
-            'tilanne'
+            { name: 'tuotenimi', weight: 4 },
+            { name: 'tuotenimi_en', weight: 2 },
+            { name: 'merkki_ja_malli', weight: 3 },
+            { name: 'tay_numero', weight: 2 },
+            { name: 'sarjanumero', weight: 2 },
+            { name: 'vastuuhenkilo', weight: 1},
+            { name: 'tilanne', weight: 1 },
+            { name: 'vanha_sijainti', weight: 0.8 },
+            { name: 'toimittaja', weight: 0.8 },
+            { name: 'yksikko', weight: 0.8 },
+            { name: 'kampus', weight: 0.5 },
+            { name: 'rakennus', weight: 0.5 },
+            { name: 'huone', weight: 0.5 },
+            { name: 'lisatieto', weight: 0.2 },
           ],
-          threshold: 0.1, // 0.0 is exact match, 1.0 is a very loose match
-          ignoreLocation: true,
-          findAllMatches: true,
-          includeScore: true
+            threshold: 0.2,
+            findAllMatches: true,
+            minMatchCharLength: 3,
         };
         const fuse = new Fuse(filtered, fuseOptions);
         results = fuse.search(searchTerm.value).map(result => result.item);

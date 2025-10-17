@@ -4,16 +4,37 @@ from sentence_transformers import SentenceTransformer
 from transformers import MarianMTModel, MarianTokenizer
 from typing import List
 import torch
+import os, gc
 
 app = FastAPI()
+
+# ========================================================== 
+# Memory optimization settings
+# ==========================================================
+# Disable gradient computation globally for inference
+torch.set_grad_enabled(False)
+
+#torch.set_num_threads(2)  # Adjust based on available cores
+""" # Limit thread usage to prevent memory bloat
+os.environ["OMP_NUM_THREADS"] = "2"
+os.environ["MKL_NUM_THREADS"] = "2" """
 
 # ==========================================================
 #  Translation setup
 # ==========================================================
 
 translation_model_path = "/app/models/opus-mt-fi-en"
-translation_tokenizer = MarianTokenizer.from_pretrained(translation_model_path, local_files_only=True)
-translation_model = MarianMTModel.from_pretrained(translation_model_path, local_files_only=True)
+translation_tokenizer = MarianTokenizer.from_pretrained(
+    translation_model_path, 
+    local_files_only=True
+)
+translation_model = MarianMTModel.from_pretrained(
+    translation_model_path, 
+    local_files_only=True
+)
+
+# Put models in evaluation mode (disables dropout, batchnorm updates)
+translation_model.eval()
 
 # TODO: Retry translation if fails
 def translate_fi_to_en(text: str) -> str:
@@ -25,6 +46,7 @@ def translate_fi_to_en(text: str) -> str:
             return "Translation Failed"
         # If prefix is applied
         result = result.split(': ')[-1]
+        return result
     except Exception:
         return "Translation Failed"
     
@@ -39,9 +61,8 @@ def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
             truncation=True
         )
 
-        # Generate all translations (no gradients)
-        with torch.no_grad():
-            translated = translation_model.generate(**tokens)
+        # Generate all translations
+        translated = translation_model.generate(**tokens)
 
         # Batch decode all generated sequences
         decoded_texts = translation_tokenizer.batch_decode(
@@ -49,6 +70,9 @@ def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
             skip_special_tokens=True,
             clean_up_tokenization_spaces=True
         )
+
+        # Clean up tensors immediately
+        del tokens, translated
 
         # Optional cleanup and validation
         results = []
@@ -76,8 +100,31 @@ embedding_model_en_path = "/app/models/all-MiniLM-L6-v2"
 
 # Multilingual option: sentence-transformers/paraphrase-multilingual-mpnet-base-v2
 
-embedding_model_fi = SentenceTransformer(embedding_model_fi_path, local_files_only=True)
-embedding_model_en = SentenceTransformer(embedding_model_en_path, local_files_only=True)
+embedding_model_fi = SentenceTransformer(
+    embedding_model_fi_path, 
+    local_files_only=True,
+    device='cpu'
+)
+embedding_model_en = SentenceTransformer(
+    embedding_model_en_path, 
+    local_files_only=True,
+    device='cpu'
+)
+
+# Set models to eval mode
+embedding_model_fi.eval()
+embedding_model_en.eval()
+
+# ========================================================== 
+# Memory cleanup utility
+# ==========================================================
+def cleanup_memory():
+    """Force memory cleanup"""
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    # Force Python garbage collection
+    gc.collect(2)  # Full collection
 
 # ==========================================================
 #  FastAPI schema
@@ -135,14 +182,20 @@ async def process_batch_text(input_texts: InputTexts):
     BATCH_SIZE = 100
     # Generate Finnish embeddings
     embeddings_fi = embedding_model_fi.encode(
-        input_texts.texts, batch_size=BATCH_SIZE, show_progress_bar=False
+        input_texts.texts, 
+        batch_size=BATCH_SIZE, 
+        show_progress_bar=False,
+        convert_to_numpy=True
     )
     
     # Generate English embeddings only for successful translations
     valid_translations = [t for t in translated_texts if t != "Translation Failed"]
     if valid_translations:
         embeddings_en_valid = embedding_model_en.encode(
-            valid_translations, batch_size=BATCH_SIZE, show_progress_bar=False
+            valid_translations,
+            batch_size=BATCH_SIZE, 
+            show_progress_bar=False,
+            convert_to_numpy=True
         )
         # Build dictionary for quick lookup
         en_embeddings_dict = {
@@ -160,6 +213,10 @@ async def process_batch_text(input_texts: InputTexts):
             "embedding_en": en_embeddings_dict.get(translated_text)
             if translated_text != "Translation Failed" else None,
         })
+
+    # Delete all intermediate variables
+    del embeddings_fi, en_embeddings_dict, translated_texts, prefix_texts
+    cleanup_memory()
 
     return results
 
