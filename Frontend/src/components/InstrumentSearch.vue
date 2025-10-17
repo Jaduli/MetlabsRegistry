@@ -13,19 +13,19 @@ const searchModes = [
     id: 'basic',
     label: 'Tarkka haku',
     description: 'Hakee kirjoittamasi sanat täsmälleen',
-    icon: '🔍'
+    icon: '🎯'
   },
   {
     id: 'fuzzy',
     label: 'Joustava haku',
     description: 'Löytää myös pienillä kirjoitusvirheillä',
-    icon: '🎯'
+    icon: '🔍'
   },
   {
     id: 'semantic',
-    label: 'Älykäs haku',
+    label: 'Robottihaku',
     description: 'Ymmärtää merkityksen ja samankaltaisia käsitteitä',
-    icon: '🧠'
+    icon: '🤖'
   }
 ];
 
