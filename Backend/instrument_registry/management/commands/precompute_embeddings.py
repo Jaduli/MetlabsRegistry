@@ -82,7 +82,7 @@ class Command(BaseCommand):
                     pass  # Already cached, will be applied below
                 else:
                     # Check if another instrument with the same tuotenimi already has valid data
-                    existing_instrument_with_translation = Instrument.objects.filter(
+                    existing_instrument = Instrument.objects.filter(
                         tuotenimi__iexact=tuotenimi
                     ).exclude(
                         tuotenimi_en__in=["", "Translation Failed"]
@@ -92,21 +92,21 @@ class Command(BaseCommand):
                         embedding_en__isnull=True
                     ).first()
 
-                    if existing_instrument_with_translation:
-                        translated_text = existing_instrument_with_translation.tuotenimi_en
-                        embedding_fi = existing_instrument_with_translation.embedding_fi
-                        embedding_en = existing_instrument_with_translation.embedding_en
+                    if existing_instrument:
+                        translated_text = existing_instrument.tuotenimi_en
+                        embedding_fi = existing_instrument.embedding_fi
+                        embedding_en = existing_instrument.embedding_en
                         translation_cache[tuotenimi] = (translated_text, embedding_fi, embedding_en)
                     else:
                         texts_to_process.append(tuotenimi)
                         
+            session = requests_retry_session()
             if texts_to_process:
                 try:
-                    session = requests_retry_session()
                     response = session.post(
                         "http://semantic-search-service:8001/process_batch", 
                         json={"texts": texts_to_process},
-                        timeout=30  # Add a timeout
+                        timeout=30
                     )
                     response.raise_for_status()  # Raise an exception for bad status codes
                     
