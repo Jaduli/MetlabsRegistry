@@ -2,8 +2,10 @@ export default {
 	message: {
 	  suodatin: 'Suodattimet',
 	  haku_painike: 'Hae',
-	  tarkennettu_haku: 'TARKENNETTU HAKU',
-	  perushaku: 'PERUSHAKU',
+	  tarkennettu_haku: 'Lisää vaihtoehtoja',
+	  perushaku: 'Vähemmän vaihtoehtoja',
+	  haun_tyyppi: 'Haun tyyppi',
+	  suodattimet: 'Suodattimet',
 	  placeholder: 'Hakusana',
 	  yksikko: 'Yksikkö',
 	  huone: 'Huone',

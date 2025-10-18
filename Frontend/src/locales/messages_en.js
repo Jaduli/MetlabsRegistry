@@ -2,8 +2,10 @@ export default {
 	message: {
 	  suodatin: 'Filters',
 	  haku_painike: 'Search',
-	  tarkennettu_haku: 'ADVANCED SEARCH',
-	  perushaku: 'SIMPLE SEARCH',
+	  tarkennettu_haku: 'More options',
+	  perushaku: 'Less options',
+	  haun_tyyppi: 'Search type',
+	  suodattimet: 'Filters',
 	  placeholder: 'Search term',
 	  yksikko: 'Unit',
 	  huone: 'Room',

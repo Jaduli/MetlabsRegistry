@@ -126,6 +126,8 @@ class InstrumentCSV(APIView):
         return response
 
 # TODO: cache for most popular searches?
+from django.db.models import Q
+
 class InstrumentSearch(APIView):
     authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
@@ -133,16 +135,19 @@ class InstrumentSearch(APIView):
     def get(self, request):
         search_term = request.query_params.get('q', None)
         search_lang = request.query_params.get('lang')
+        filter_yksikko = request.query_params.get('yksikko', None)
+        filter_huone = request.query_params.get('huone', None)
+        filter_vastuuhenkilo = request.query_params.get('vastuuhenkilo', None)
+        filter_tilanne = request.query_params.get('tilanne', None)
 
-        # Strip quotes if present, to handle cases like lang="fi" in URL
+        # Strip quotes if present
         if isinstance(search_lang, str):
             search_lang = search_lang.strip('"\'')
 
         if not search_term:
             return Response({'message': 'search term not provided'}, status=400)
-        
-        # Define separate thresholds. English is slightly more lenient.
-        # These values can be tuned after testing.
+
+        # Thresholds
         FINNISH_SIMILARITY_THRESHOLD = 0.20
         ENGLISH_SIMILARITY_THRESHOLD = 0.50
 
@@ -151,7 +156,6 @@ class InstrumentSearch(APIView):
                 embedding_field = 'embedding_fi'
                 service_url = "http://semantic-search-service:8001/embed_fi"
                 threshold = FINNISH_SIMILARITY_THRESHOLD
-
             else:
                 embedding_field = 'embedding_en'
                 service_url = "http://semantic-search-service:8001/embed_en"
@@ -161,28 +165,34 @@ class InstrumentSearch(APIView):
             if response.status_code != 200:
                 return Response({'message': 'error from semantic search service'}, status=500)
             
-            data = response.json()
-            search_embedding = data['embedding']
-
+            search_embedding = response.json().get('embedding')
             if not search_embedding:
                 return Response({'message': 'could not generate embedding for search term'}, status=500)
             
-            # Return only instruments that are withing similarity treshold
-            # TODO: add weighted semantic and fuzzy search
+            # Start with base queryset
             instruments = Instrument.objects.annotate(
                 distance=CosineDistance(embedding_field, search_embedding)
-            ).filter(
-                distance__lt=threshold
-            ).order_by('distance')[:60]
+            ).filter(distance__lt=threshold)
+
+            # Apply frontend filters if provided
+            if filter_yksikko:
+                instruments = instruments.filter(yksikko=filter_yksikko)
+            if filter_huone:
+                instruments = instruments.filter(huone=filter_huone)
+            if filter_vastuuhenkilo:
+                instruments = instruments.filter(vastuuhenkilo=filter_vastuuhenkilo)
+            if filter_tilanne:
+                instruments = instruments.filter(tilanne=filter_tilanne)
+
+            instruments = instruments.order_by('distance')[:60]
 
             serializer = InstrumentSerializer(instruments, many=True)
             return Response(serializer.data)
 
-
         except requests.exceptions.RequestException as e:
-            # Handle connection errors here
             print(f"Error connecting to semantic search service: {e}")
             return Response({'message': 'could not connect to semantic search service'}, status=500)
+
 
 
 class ServiceValueSet(APIView):

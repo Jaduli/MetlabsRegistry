@@ -3,7 +3,6 @@ import { defineStore } from 'pinia'
 import axios from 'axios'
 import { useI18n } from 'vue-i18n'
 import Fuse from 'fuse.js'
-import leven from 'leven'
 
 import { parseQueryToRpn, evaluateRpnBoolean } from '../searchUtils/index'
 
@@ -149,108 +148,41 @@ export const useDataStore = defineStore('dataStore', () => {
   
   }
 
-  function searchData(term) {
+  function searchData(term, searchMode) {
     // TODO Add cookie flags for live build
     searchTerm.value = term
     document.cookie = `InstrumentSearchTerm=${encodeURIComponent(searchTerm.value)}; path=/`; /*; Secure; SameSite=Strict*/
-    applySearchAndFilter()
+    applySearchAndFilter(searchMode)
 }
 
-  const applySearchAndFilter = async () => { // Made synchronous as backend handles search
-    isLoading.value = true // Set loading to true
+  const applySearchAndFilter = async (searchMode) => { // Made synchronous as backend handles search
+    isLoading.value = true
     const searchValue = searchTerm.value.trim()
     const lowerSearch = searchValue.toLowerCase()
-
-    // Apply filters
-    const filtered = originalData.value.filter(item => {
-      let match = true
-      if (filterValues.value.yksikko)
-        match = match && item.yksikko === filterValues.value.yksikko
-      if (filterValues.value.huone)
-        match = match && item.huone === filterValues.value.huone
-      if (filterValues.value.vastuuhenkilo)
-        match = match && item.vastuuhenkilo === filterValues.value.vastuuhenkilo
-      if (filterValues.value.tilanne)
-        match = match && item.tilanne === filterValues.value.tilanne
-      return match
-    })
     
+    // Apply filters
+    const fv = filterValues.value
+    const filtered = originalData.value.filter(item => 
+      (!fv.yksikko || item.yksikko === fv.yksikko) && 
+      (!fv.huone || item.huone == fv.huone) &&
+      (!fv.vastuuhenkilo || item.vastuuhenkilo == fv.vastuuhenkilo) &&
+      (!fv.tilanne || item.tilanne === fv.tilanne)
+    )
+
     filteredData.value = filtered
 
-    // Apply search term
     let results = filtered
     if (lowerSearch) {
-      const hasBooleanOperator = /\b(AND|OR|NOT)\b/i.test(searchTerm.value) || /\b[A-Za-z_][A-Za-z0-9_]*\s*:/i.test(searchTerm.value)
-      if (hasBooleanOperator) {
-        results = filtered.filter((item) => matchesBooleanQuery(item, searchTerm.value))
-      } else {
-        const fuseOptions = {
-          keys: [
-            { name: 'tuotenimi', weight: 5 },
-            { name: 'tuotenimi_en', weight: 2 },
-            { name: 'merkki_ja_malli', weight: 3 },
-            { name: 'tay_numero', weight: 4 },
-            { name: 'sarjanumero', weight: 2 },
-            { name: 'vastuuhenkilo', weight: 1},
-            { name: 'tilanne', weight: 1 },
-            { name: 'vanha_sijainti', weight: 0.8 },
-            { name: 'toimittaja', weight: 0.8 },
-            { name: 'yksikko', weight: 0.8 },
-            { name: 'kampus', weight: 0.5 },
-            { name: 'rakennus', weight: 0.5 },
-            { name: 'huone', weight: 0.5 },
-            { name: 'lisatieto', weight: 0.2 },
-          ],
-            threshold: 0.2, // 0.0 exact match, 1.0 loose match
-            findAllMatches: true,
-            minMatchCharLength: 3,
-            ignoreLocation: true,
-            shouldSort: false,
-            includeMatches: true,
-        };
-        
-        const fuse = new Fuse(filtered, fuseOptions);
-        const fuseResults = fuse.search(searchTerm.value);
-
-        results = fuseResults
-          .map(r => {
-            // Find the most relevant matched key (highest weight)
-            let matchedField = 'tuotenimi';
-            if (r.matches && r.matches.length > 0) {
-              // Find match with highest weight
-              matchedField = r.matches.reduce((best, current) => {
-                const currentWeight = fuseOptions.keys.find(k => k.name === current.key)?.weight || 0;
-                const bestWeight = fuseOptions.keys.find(k => k.name === best.key)?.weight || 0;
-                return currentWeight > bestWeight ? current : best;
-              }).key;
-            }
-
-            // Compute Levenshtein distance to the search term for the matched field
-            const fieldValue = (r.item[matchedField] || '').toLowerCase();
-            return {
-              ...r,
-              distance: leven(lowerSearch, fieldValue),
-              matchedField
-            };
-          })
-          .sort((a, b) => a.distance - b.distance) // smaller distance = closer match
-          .map(r => r.item);
-
-        // Currently only for en
-        if (results.length < 15) {
-          console.log("fallback");
-          
-          try {
-            const lang = locale.value === 'fi' ? 'fi' : 'en'; // Determine language
-            const semanticRes = await axios.get('/api/instruments/search/', {
-              params: { q: searchTerm.value, lang: lang },
-              withCredentials: true
-            });
-            results = results.concat(semanticRes.data);
-          } catch (error) {
-            console.error("Error during semantic search fallback:", error);
-          }
-        }
+      switch(searchMode) {
+        case 'basic':
+          results = basicSearch(lowerSearch)
+          break
+        case 'fuzzy':
+          results = fuzzySearch()
+          break
+        case 'semantic':
+          results = await semanticSearch()
+          break
       }
     }
 
@@ -259,7 +191,71 @@ export const useDataStore = defineStore('dataStore', () => {
     numberOfPages.value = Math.ceil(results.length / 15)
 
     updateVisibleData()
-    isLoading.value = false // Set loading to false
+    isLoading.value = false
+  }
+
+  const basicSearch = (lowerSearch) => {
+    const hasBooleanOperator = /\b(AND|OR|NOT)\b/i.test(searchTerm.value) || 
+      /\b[A-Za-z_][A-Za-z0-9_]*\s*:/i.test(searchTerm.value)
+    if (hasBooleanOperator) {
+        return filteredData.value.filter((item) => matchesBooleanQuery(item, searchTerm.value))
+    } else {
+        return filteredData.value.filter(item =>
+          Object.values(item).some(value =>
+            value && String(value).toLowerCase().includes(lowerSearch)
+          )
+        )
+      }
+  }
+
+  const fuzzySearch = () => {
+    const fuseOptions = {
+      keys: [
+        { name: 'tuotenimi', weight: 5 },
+        { name: 'tuotenimi_en', weight: 5 },
+        { name: 'merkki_ja_malli', weight: 3 },
+        { name: 'tay_numero', weight: 4 },
+        { name: 'sarjanumero', weight: 3},
+        { name: 'vastuuhenkilo', weight: 1},
+        { name: 'tilanne', weight: 1 },
+        { name: 'vanha_sijainti', weight: 0.8 },
+        { name: 'toimittaja', weight: 0.8 },
+        { name: 'yksikko', weight: 0.8 },
+        { name: 'kampus', weight: 0.5 },
+        { name: 'rakennus', weight: 0.5 },
+        { name: 'huone', weight: 0.5 },
+        { name: 'lisatieto', weight: 0.2 },
+      ],
+        threshold: 0.2, // 0.0 exact match, 1.0 loose match
+        findAllMatches: true,
+        minMatchCharLength: 3,
+        shouldSort: true,
+        ignoreLocation: true,
+        includeMatches: true,
+    };
+    
+    const fuse = new Fuse(filteredData.value, fuseOptions);
+    const fuseResults = fuse.search(searchTerm.value);
+
+    return fuseResults.map(r => r.item);
+  }
+
+  const semanticSearch = async () => {
+    try {
+      const lang = locale.value === 'fi' ? 'fi' : 'en'; // Determine language
+      // Semantic search with filters
+      const semanticRes = await axios.get('/api/instruments/search/', {
+        params: { q: searchTerm.value, lang: lang, ...filterValues.value },
+        withCredentials: true
+      });
+      const results = semanticRes.data
+      // Dont allow duplicates
+      return [...new Map(results.map(item => [item.id, item])).values()];
+    } catch (error) {
+      // TODO: Alert?
+      console.error("Error during semantic search fallback:", error);
+      return fuzzySearch();
+    }
   }
 
   // Function for data initialization based on active filters
@@ -292,7 +288,8 @@ export const useDataStore = defineStore('dataStore', () => {
   }
 
   if (cookies.InstrumentSearchTerm) {
-    searchData(decodeURIComponent(cookies.InstrumentSearchTerm))
+    const mode = cookies.InstrumentSearchMode ? decodeURIComponent(cookies.InstrumentSearchMode) : 'basic';
+    searchData(decodeURIComponent(cookies.InstrumentSearchTerm), mode)
   }
 
   if (cookies.CurrentPage) {

@@ -1,6 +1,6 @@
 <script setup>
 import { useDataStore } from '@/stores/data';
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, watch } from 'vue';
 import Filter from './Filter.vue';
 
 const store = useDataStore();
@@ -23,9 +23,9 @@ const searchModes = [
   },
   {
     id: 'semantic',
-    label: 'Robottihaku',
+    label: 'Älykäs haku',
     description: 'Ymmärtää merkityksen ja samankaltaisia käsitteitä',
-    icon: '🤖'
+    icon: '🧠'
   }
 ];
 
@@ -70,10 +70,19 @@ function onAllFiltersCleared(clearedFilters) {
 }
 
 onMounted(() => {
-  const match = document.cookie.match(/InstrumentSearchTerm=([^;]+)/);
-  if (match) {
-    searchTerm.value = decodeURIComponent(match[1]);
+  const searchTermMatch = document.cookie.match(/InstrumentSearchTerm=([^;]+)/);
+  if (searchTermMatch) {
+    searchTerm.value = decodeURIComponent(searchTermMatch[1]);
   }
+
+  const searchModeMatch = document.cookie.match(/InstrumentSearchMode=([^;]+)/);
+  if (searchModeMatch) {
+    searchMode.value = decodeURIComponent(searchModeMatch[1]);
+  }
+});
+
+watch(searchMode, (newMode) => {
+  document.cookie = `InstrumentSearchMode=${encodeURIComponent(newMode)}; path=/`; /*; Secure; SameSite=Strict*/
 });
 </script>
 
@@ -102,19 +111,19 @@ onMounted(() => {
         {{ showAdvancedSearch ? $t('message.perushaku') : $t('message.tarkennettu_haku') }}
       </button>
     </div>
-
     <transition name="slide-fade">
         <div v-show="showAdvancedSearch" class="advanced-search-container">
             <hr class="compact-hr" />
             
             <!-- Filters -->
             <div class="filters-section">
-            <Filter @filter-change="onFilterChange" @all-filters-cleared="onAllFiltersCleared" />
+              <h4 class="filters-title">{{ $t('message.suodattimet') }}</h4>
+              <Filter @filter-change="onFilterChange" @all-filters-cleared="onAllFiltersCleared" />
             </div>
 
             <!-- Search Mode Selection -->
             <div class="search-mode-section">
-            <h4 class="search-mode-title">{{ $t('message.haun_tyyppi', 'Haun tyyppi') }}</h4>
+            <h4 class="search-mode-title">{{ $t('message.haun_tyyppi') }}</h4>
             <div class="search-modes">
                 <label 
                 v-for="mode in searchModes" 
@@ -204,14 +213,12 @@ onMounted(() => {
   margin: 0;
 }
 
-.filters-section::before {
-  content: 'Suodattimet';
-  display: block;
+.filters-title {
   text-align: center;
   font-weight: 600;
   color: #333;
-  font-size: 0.95rem;
   margin-bottom: 0.5rem;
+  font-size: 0.95rem;
 }
 
 .search-mode-section {
