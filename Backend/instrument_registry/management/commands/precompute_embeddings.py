@@ -64,9 +64,20 @@ class Command(BaseCommand):
         
         # Create a cache for unique Finnish product names
         translation_cache = {}
-        
-        self.stdout.write(self.style.SUCCESS(f'Starting to process {total_instruments_to_process} instruments in batches of {batch_size}.'))
 
+        # Preload all instruments with valid translations/embeddings for fast lookup
+        valid_instruments = Instrument.objects.filter(
+            ~Q(tuotenimi_en__in=["", "Translation Failed"]),
+            ~Q(embedding_fi__isnull=True),
+            ~Q(embedding_en__isnull=True)
+        )
+        tuotenimi_lookup = {instr.tuotenimi.lower(): instr for instr in valid_instruments}
+        
+        self.stdout.write(self.style.SUCCESS(
+            f'Starting to process {total_instruments_to_process} instruments in batches of {batch_size}.'
+        ))
+
+        # Create session once for all HTTP requests
         session = requests_retry_session()
 
         for i in range(0, total_instruments_to_process, batch_size):
@@ -77,31 +88,21 @@ class Command(BaseCommand):
             texts_to_process = []
 
             for tuotenimi in unique_tuotenimi_in_batch:
-                instrument = batch_tuotenimi_map[tuotenimi]
-                
-                # Check if translation and embeddings are already in cache or database for this tuotenimi
+                # Check if translation and embeddings are already in cache
                 if tuotenimi in translation_cache:
-                    pass  # Already cached, will be applied below
-                else:
-                    # Check if another instrument with the same tuotenimi already has valid data
-                    existing_instrument = Instrument.objects.filter(
-                        tuotenimi__iexact=tuotenimi
-                    ).exclude(
-                        tuotenimi_en__in=["", "Translation Failed"]
-                    ).exclude(
-                        embedding_fi__isnull=True
-                    ).exclude(
-                        embedding_en__isnull=True
-                    ).first()
+                    continue  # Already cached, will be applied below
 
-                    if existing_instrument:
-                        translated_text = existing_instrument.tuotenimi_en
-                        embedding_fi = existing_instrument.embedding_fi
-                        embedding_en = existing_instrument.embedding_en
-                        translation_cache[tuotenimi] = (translated_text, embedding_fi, embedding_en)
-                    else:
-                        texts_to_process.append(tuotenimi)
-                        
+                # Check preloaded instruments for existing valid data
+                existing_instrument = tuotenimi_lookup.get(tuotenimi)
+                if existing_instrument:
+                    translated_text = existing_instrument.tuotenimi_en
+                    embedding_fi = existing_instrument.embedding_fi
+                    embedding_en = existing_instrument.embedding_en
+                    translation_cache[tuotenimi] = (translated_text, embedding_fi, embedding_en)
+                else:
+                    texts_to_process.append(tuotenimi)
+                    
+            # Make batch request only for texts that truly need processing
             if texts_to_process:
                 try:
                     response = session.post(
@@ -119,27 +120,41 @@ class Command(BaseCommand):
                         translation_cache[text] = (translated_text, embedding_fi, embedding_en)
 
                 except requests.exceptions.RequestException as e:
-                    self.stdout.write(self.style.ERROR(f'Error connecting to semantic search service for batch: {e}'))
+                    self.stdout.write(self.style.ERROR(
+                        f'Error connecting to semantic search service for batch: {e}'
+                    ))
                     for text in texts_to_process:
                         translation_cache[text] = ("Translation Failed", None, None)
                 except Exception as e:
-                    self.stdout.write(self.style.ERROR(f'An unexpected error occurred: {e}'))
+                    self.stdout.write(self.style.ERROR(
+                        f'An unexpected error occurred: {e}'
+                    ))
                     for text in texts_to_process:
                         translation_cache[text] = ("Translation Failed", None, None)
             
+            # Update instruments in batch
             instruments_to_update = []
             for instrument in batch:
                 tuotenimi = instrument.tuotenimi.lower()
-                translated_text, embedding_fi, embedding_en = translation_cache.get(tuotenimi, ("Translation Failed", None, None))
+                translated_text, embedding_fi, embedding_en = translation_cache.get(
+                    tuotenimi, ("Translation Failed", None, None)
+                )
                 
                 instrument.tuotenimi_en = translated_text
                 instrument.embedding_fi = embedding_fi
                 instrument.embedding_en = embedding_en
                 instruments_to_update.append(instrument)
             
+            # Bulk update for the batch
             with transaction.atomic():
-                Instrument.objects.bulk_update(instruments_to_update, ['tuotenimi_en', 'embedding_fi', 'embedding_en'])
-                self.stdout.write(self.style.SUCCESS(f'Batch {i//batch_size + 1}/{(total_instruments_to_process + batch_size - 1)//batch_size} processed and updated.'))
+                Instrument.objects.bulk_update(
+                    instruments_to_update, 
+                    ['tuotenimi_en', 'embedding_fi', 'embedding_en']
+                )
+                self.stdout.write(self.style.SUCCESS(
+                    f'Batch {i//batch_size + 1}/{(total_instruments_to_process + batch_size - 1)//batch_size} processed and updated.'
+                ))
 
+        # Close session after all batches
         session.close()   
         self.stdout.write(self.style.SUCCESS('Finished processing all instruments.'))
