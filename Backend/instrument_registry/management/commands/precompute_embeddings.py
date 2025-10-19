@@ -70,7 +70,7 @@ class Command(BaseCommand):
             ~Q(tuotenimi_en__in=["", "Translation Failed"]),
             ~Q(embedding_fi__isnull=True),
             ~Q(embedding_en__isnull=True)
-        )
+        ).only('tuotenimi', 'tuotenimi_en', 'embedding_fi', 'embedding_en')
         tuotenimi_lookup = {instr.tuotenimi.lower(): instr for instr in valid_instruments}
         
         self.stdout.write(self.style.SUCCESS(
