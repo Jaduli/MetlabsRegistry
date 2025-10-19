@@ -12,6 +12,7 @@ class InstrumentSerializer(serializers.ModelSerializer):
         instrument = Instrument.objects.create(**validated_data)
         self.update_embeddings(instrument)
         return instrument
+    
     #TODO handle tuotenimi_en update
     def update(self, instance, validated_data):
         instrument = super().update(instance, validated_data)

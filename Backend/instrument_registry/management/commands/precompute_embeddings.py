@@ -67,6 +67,8 @@ class Command(BaseCommand):
         
         self.stdout.write(self.style.SUCCESS(f'Starting to process {total_instruments_to_process} instruments in batches of {batch_size}.'))
 
+        session = requests_retry_session()
+
         for i in range(0, total_instruments_to_process, batch_size):
             batch = instruments[i:i + batch_size]
             batch_tuotenimi_map = {instrument.tuotenimi.lower(): instrument for instrument in batch}
@@ -100,7 +102,6 @@ class Command(BaseCommand):
                     else:
                         texts_to_process.append(tuotenimi)
                         
-            session = requests_retry_session()
             if texts_to_process:
                 try:
                     response = session.post(
@@ -139,5 +140,6 @@ class Command(BaseCommand):
             with transaction.atomic():
                 Instrument.objects.bulk_update(instruments_to_update, ['tuotenimi_en', 'embedding_fi', 'embedding_en'])
                 self.stdout.write(self.style.SUCCESS(f'Batch {i//batch_size + 1}/{(total_instruments_to_process + batch_size - 1)//batch_size} processed and updated.'))
-            
+
+        session.close()   
         self.stdout.write(self.style.SUCCESS('Finished processing all instruments.'))
