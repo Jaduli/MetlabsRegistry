@@ -10,18 +10,36 @@ class InstrumentSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         instrument = Instrument.objects.create(**validated_data)
-        self.update_embeddings(instrument)
+        self.translate_and_update_embeddings(instrument)
         return instrument
     
-    #TODO handle tuotenimi_en update
     def update(self, instance, validated_data):
-        instrument = super().update(instance, validated_data)
-        if 'tuotenimi' in validated_data:
-            self.update_embeddings(instrument)
-        return instrument
+        # Get the original values before any changes are made
+        original_tuotenimi = instance.tuotenimi
+        original_tuotenimi_en = instance.tuotenimi_en
 
-    # TODO: make asynchronic
-    def update_embeddings(self, instrument):
+        # Manually update the instance with all validated data
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+
+        # Determine what fields changed
+        tuotenimi_changed = instance.tuotenimi != original_tuotenimi
+        tuotenimi_en_changed = instance.tuotenimi_en != original_tuotenimi_en
+
+        # Update embeddings and translations depending on which fields changed
+        if tuotenimi_changed and tuotenimi_en_changed:
+            self.update_embedding_fi(instance)
+            self.update_embedding_en(instance)
+        elif tuotenimi_changed:
+            # If only finnish tuotenimi changed, make translation automatically and update both embeddings
+            self.translate_and_update_embeddings(instance)
+        elif tuotenimi_en_changed:
+            self.update_embedding_en(instance)
+        
+        instance.save()
+        return instance
+
+    def translate_and_update_embeddings(self, instrument):
         try:
             response = requests.post("http://semantic-search-service:8001/process", json={"text": instrument.tuotenimi})
             if response.status_code == 200:
@@ -29,10 +47,27 @@ class InstrumentSerializer(serializers.ModelSerializer):
                 instrument.tuotenimi_en = data['translated_text']
                 instrument.embedding_fi = data['embedding_fi']
                 instrument.embedding_en = data['embedding_en']
-                instrument.save()
         except requests.exceptions.RequestException as e:
-            # Handle connection errors here
             print(f"Error connecting to semantic search service: {e}")
+
+    def update_embedding_fi(self, instrument):
+        try:
+            response = requests.post("http://semantic-search-service:8001/embed_fi", json={"text": instrument.tuotenimi})
+            if response.status_code == 200:
+                data = response.json()
+                instrument.embedding_fi = data['embedding']
+        except requests.exceptions.RequestException as e:
+            print(f"Error connecting to semantic search service: {e}")
+
+    def update_embedding_en(self, instrument):
+        try:
+            response = requests.post("http://semantic-search-service:8001/embed_en", json={"text": instrument.tuotenimi_en})
+            if response.status_code == 200:
+                data = response.json()
+                instrument.embedding_en = data['embedding']
+        except requests.exceptions.RequestException as e:
+            print(f"Error connecting to semantic search service: {e}")
+    
 
 # Instrument serializer for CSV import/export.
 class InstrumentCSVSerializer(serializers.ModelSerializer):

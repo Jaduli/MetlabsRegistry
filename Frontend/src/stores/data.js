@@ -254,6 +254,7 @@ export const useDataStore = defineStore('dataStore', () => {
     } catch (error) {
       // TODO: Alert?
       console.error("Error during semantic search fallback:", error);
+      // Fall back on fuzzy search
       return fuzzySearch();
     }
   }

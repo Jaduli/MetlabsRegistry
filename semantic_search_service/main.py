@@ -157,8 +157,7 @@ class InputTexts(BaseModel):
 #  Enndpoints
 # ==========================================================
 
-context_prefix_fi = "instrumentti: "
-context_prefix_en = "scientific instrument or apparatus: " 
+context_prefix_fi = "Instrumentti: "
 
 #context_prefix = "lab equipment "
 #context_prefix = "scientific equipment "

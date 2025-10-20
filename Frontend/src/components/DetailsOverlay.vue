@@ -139,11 +139,11 @@ const confirmUpdate = async () => {
   }
 
   try {
-    await axios.put('/api/instruments/' + props.item.id + '/', JSON.parse(JSON.stringify(updateFormData.value)), {
+    const response = await axios.put('/api/instruments/' + props.item.id + '/', JSON.parse(JSON.stringify(updateFormData.value)), {
       withCredentials: true
     })
     alertStore.showAlert(0, t('message.on_paivitetty'))
-    emit('update-item', { ...updateFormData.value, id: props.item.id });
+    emit('update-item', response.data);
     fetchHistory(props.item.id); // Refetch history after update
     view.value = 'details';
   } catch (error) {
