@@ -11,6 +11,7 @@ class InstrumentSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         instrument = Instrument.objects.create(**validated_data)
         self.translate_and_update_embeddings(instrument)
+        instrument.save()
         return instrument
     
     def update(self, instance, validated_data):
