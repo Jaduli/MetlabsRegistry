@@ -111,40 +111,38 @@ watch(searchMode, (newMode) => {
         {{ showAdvancedSearch ? $t('message.perushaku') : $t('message.tarkennettu_haku') }}
       </button>
     </div>
-    <transition name="slide-fade">
-        <div v-show="showAdvancedSearch" class="advanced-search-container">
-            <hr class="compact-hr" />
-            
-            <!-- Filters -->
-            <div class="filters-section">
-              <h4 class="filters-title">{{ $t('message.suodattimet') }}</h4>
-              <Filter @filter-change="onFilterChange" @all-filters-cleared="onAllFiltersCleared" />
-            </div>
-
-            <!-- Search Mode Selection -->
-            <div class="search-mode-section">
-            <h4 class="search-mode-title">{{ $t('message.haun_tyyppi') }}</h4>
-            <div class="search-modes">
-                <label 
-                v-for="mode in searchModes" 
-                :key="mode.id"
-                class="search-mode-option"
-                :class="{ active: searchMode === mode.id }"
-                :title="mode.description"
-                >
-                <input
-                    type="radio"
-                    :value="mode.id"
-                    v-model="searchMode"
-                    class="search-mode-radio"
-                />
-                <span class="search-mode-icon">{{ mode.icon }}</span>
-                <span class="search-mode-label">{{ mode.label }}</span>
-                </label>
-            </div>
-            </div>
+    <div v-show="showAdvancedSearch" class="advanced-search-container">
+        <hr class="compact-hr" />
+        
+        <!-- Filters -->
+        <div class="filters-section">
+            <h4 class="filters-title">{{ $t('message.suodattimet') }}</h4>
+            <Filter @filter-change="onFilterChange" @all-filters-cleared="onAllFiltersCleared" />
         </div>
-    </transition>
+
+        <!-- Search Mode Selection -->
+        <div class="search-mode-section">
+        <h4 class="search-mode-title">{{ $t('message.haun_tyyppi') }}</h4>
+        <div class="search-modes">
+            <label 
+            v-for="mode in searchModes" 
+            :key="mode.id"
+            class="search-mode-option"
+            :class="{ active: searchMode === mode.id }"
+            :title="mode.description"
+            >
+            <input
+                type="radio"
+                :value="mode.id"
+                v-model="searchMode"
+                class="search-mode-radio"
+            />
+            <span class="search-mode-icon">{{ mode.icon }}</span>
+            <span class="search-mode-label">{{ mode.label }}</span>
+            </label>
+        </div>
+        </div>
+    </div>
   </div>
 </template>
 
@@ -292,27 +290,6 @@ input {
   width: 100%;
   height: 40px;
   border-radius: 8px;
-  overflow: hidden;
-}
-
-.slide-fade-enter-active,
-.slide-fade-leave-active {
-  transition: all 0.3s ease;
-}
-.slide-fade-enter-from,
-.slide-fade-leave-to {
-  max-height: 0;
-  opacity: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  margin-top: 0;
-  margin-bottom: 0;
-  overflow: hidden;
-}
-.slide-fade-enter-to,
-.slide-fade-leave-from {
-  max-height: 1000px; /* or a large enough value to fit content */
-  opacity: 1;
   overflow: hidden;
 }
 </style>

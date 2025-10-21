@@ -156,5 +156,20 @@ class Command(BaseCommand):
                 ))
 
         # Close session after all batches
-        session.close()   
-        self.stdout.write(self.style.SUCCESS('Finished processing all instruments.'))
+        session.close()  
+
+        self.stdout.write(self.style.SUCCESS('\nFinished processing all instruments.'))
+        successful = Instrument.objects.exclude(
+            tuotenimi_en__in=["", "Translation Failed"]
+        ).count()
+        failed = Instrument.objects.filter(
+            tuotenimi_en="Translation Failed"
+        ).count()
+        
+        self.stdout.write(self.style.SUCCESS(
+            f'\n=== Summary ===\n'
+            f'Total processed: {total_instruments_to_process}\n'
+            f'Successful: {successful}\n'
+            f'Failed: {failed}\n'
+            f'Unique translations: {len(translation_cache)}'
+        )) 

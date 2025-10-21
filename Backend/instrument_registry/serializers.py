@@ -9,11 +9,23 @@ class InstrumentSerializer(serializers.ModelSerializer):
         exclude = ['embedding_fi', 'embedding_en']
 
     def create(self, validated_data):
-        instrument = Instrument.objects.create(**validated_data)
-        # TODO: Check for existing embeddings and translation for instrument with same name
-        self.translate_and_update_embeddings(instrument)
-        instrument.save()
-        return instrument
+        tuotenimi = validated_data.get('tuotenimi', '').lower()
+        
+        # Check if another instrument with same name already exists
+        existing = self._find_existing_translation(tuotenimi)
+        
+        if existing:
+            # Reuse existing translation and embeddings
+            validated_data['tuotenimi_en'] = existing.tuotenimi_en
+            validated_data['embedding_fi'] = existing.embedding_fi
+            validated_data['embedding_en'] = existing.embedding_en
+            return Instrument.objects.create(**validated_data)
+        else:
+            # New unique name, translate and generate embeddings
+            instrument = Instrument(**validated_data)
+            self._translate_and_update_embeddings(instrument)
+            instrument.save()
+            return instrument
     
     def update(self, instance, validated_data):
         # Get the original values before any changes are made
@@ -28,22 +40,27 @@ class InstrumentSerializer(serializers.ModelSerializer):
         tuotenimi_changed = instance.tuotenimi != original_tuotenimi
         tuotenimi_en_changed = instance.tuotenimi_en != original_tuotenimi_en
 
-        # TODO: Check for existing embeddings and translation for instrument with same name
-
         # Update embeddings and translations depending on which fields changed
         if tuotenimi_changed and tuotenimi_en_changed:
-            self.update_embedding_fi(instance)
-            self.update_embedding_en(instance)
+            self._update_embedding_fi(instance)
+            self._update_embedding_en(instance)
         elif tuotenimi_changed:
-            # If only finnish tuotenimi changed, make translation automatically and update both embeddings
-            self.translate_and_update_embeddings(instance)
+            # Finnish name changed - check for existing translation first
+            existing = self._find_existing_translation(instance.tuotenimi)
+            if existing:
+                instance.tuotenimi_en = existing.tuotenimi_en
+                instance.embedding_fi = existing.embedding_fi
+                instance.embedding_en = existing.embedding_en
+            else:
+                # New name - translate it
+                self._translate_and_update_embeddings(instance)
         elif tuotenimi_en_changed:
-            self.update_embedding_en(instance)
+            self._update_embedding_en(instance)
         
         instance.save()
         return instance
 
-    def translate_and_update_embeddings(self, instrument):
+    def _translate_and_update_embeddings(self, instrument):
         try:
             response = requests.post("http://semantic-search-service:8001/process", json={"text": instrument.tuotenimi})
             if response.status_code == 200:
@@ -54,7 +71,7 @@ class InstrumentSerializer(serializers.ModelSerializer):
         except requests.exceptions.RequestException as e:
             print(f"Error connecting to semantic search service: {e}")
 
-    def update_embedding_fi(self, instrument):
+    def _update_embedding_fi(self, instrument):
         try:
             response = requests.post("http://semantic-search-service:8001/embed_fi", json={"text": instrument.tuotenimi})
             if response.status_code == 200:
@@ -63,7 +80,7 @@ class InstrumentSerializer(serializers.ModelSerializer):
         except requests.exceptions.RequestException as e:
             print(f"Error connecting to semantic search service: {e}")
 
-    def update_embedding_en(self, instrument):
+    def _update_embedding_en(self, instrument):
         try:
             response = requests.post("http://semantic-search-service:8001/embed_en", json={"text": instrument.tuotenimi_en})
             if response.status_code == 200:
@@ -71,7 +88,14 @@ class InstrumentSerializer(serializers.ModelSerializer):
                 instrument.embedding_en = data['embedding']
         except requests.exceptions.RequestException as e:
             print(f"Error connecting to semantic search service: {e}")
-    
+
+    def _find_existing_translation(self, tuotenimi):
+        """Check if translation already exists for this name"""
+        return Instrument.objects.filter(
+            tuotenimi__iexact=tuotenimi
+        ).exclude(
+            tuotenimi_en__in=["", "Translation Failed"]
+        ).first()
 
 # Instrument serializer for CSV import/export.
 class InstrumentCSVSerializer(serializers.ModelSerializer):

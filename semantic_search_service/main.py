@@ -163,11 +163,11 @@ class InputTexts(BaseModel):
 #  Enndpoints
 # ==========================================================
 
-context_prefix = ""
+context_prefix = "laboratoriolaitteen nimi: "
 
 @app.post("/process")
 async def process_text(input_text: InputText):
-    fi_text = input_text.text.strip()
+    fi_text = input_text.text.strip().lower()
 
     # Translate text
     translated_text = translate_fi_to_en(context_prefix + fi_text)
@@ -181,7 +181,7 @@ async def process_text(input_text: InputText):
     )
 
     return {
-        "translated_text": translated_text,
+        "translated_text": translated_text.lower(),
         "embedding_fi": embedding_fi,
         "embedding_en": embedding_en,
     }
@@ -196,7 +196,7 @@ async def process_batch_text(input_texts: InputTexts):
             status_code=413,
             detail=f"Payload too large. Maximum batch size is {MAX_BATCH_SIZE}."
         )
-    prefix_texts = [context_prefix + text.strip() for text in input_texts.texts]
+    prefix_texts = [context_prefix + text.strip().lower() for text in input_texts.texts]
 
     # Batch translate all Finnish texts to English
     translated_texts = translate_fi_to_en_batch(prefix_texts)
@@ -228,9 +228,9 @@ async def process_batch_text(input_texts: InputTexts):
 
     # Combine results
     results = []
-    for i, (fi_text, translated_text) in enumerate(zip(input_texts.texts, translated_texts)):
+    for i, (_, translated_text) in enumerate(zip(input_texts.texts, translated_texts)):
         results.append({
-            "translated_text": translated_text,
+            "translated_text": translated_text.lower(),
             "embedding_fi": embeddings_fi[i].tolist(),
             "embedding_en": en_embeddings_dict.get(translated_text)
             if translated_text != "Translation Failed" else None,
