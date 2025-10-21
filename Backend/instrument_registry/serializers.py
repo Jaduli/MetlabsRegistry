@@ -36,6 +36,8 @@ class InstrumentSerializer(serializers.ModelSerializer):
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
 
+        #TODO: If tuotenimi_en in changed, update all items with same name?
+
         # Determine what fields changed
         tuotenimi_changed = instance.tuotenimi != original_tuotenimi
         tuotenimi_en_changed = instance.tuotenimi_en != original_tuotenimi_en
