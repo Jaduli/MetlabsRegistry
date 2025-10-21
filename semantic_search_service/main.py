@@ -47,6 +47,12 @@ translation_model = MarianMTModel.from_pretrained(
     translation_model_path, 
     local_files_only=True
 )
+# Quantize the translation model to reduce memory usage and improve CPU inference speed
+translation_model = torch.quantization.quantize_dynamic(
+    translation_model, 
+    {torch.nn.Linear, torch.nn.LSTM, torch.nn.GRU}, 
+    dtype=torch.qint8
+)
 
 # Put models in evaluation mode (disables dropout, batchnorm updates)
 translation_model.eval()
@@ -60,7 +66,7 @@ def translate_fi_to_en(text: str) -> str:
         if len(result) > 3 * len(text) or len(result) > 100:
             return "Translation Failed"
         # If prefix is applied
-        result = result.split(': ')[-1]
+        result = result.split(": ")[-1]
         return result
     except Exception as e:
         logger.error(f"Translation failed for text: '{text}'. Error: {e}", exc_info=True)
@@ -98,7 +104,7 @@ def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
                 result = "Translation Failed"
             else:
                 # If prefix is applied
-                result = result.split(': ')[-1]
+                result = result.split(": ")[-1]
             results.append(result)
 
         return results
@@ -157,21 +163,14 @@ class InputTexts(BaseModel):
 #  Enndpoints
 # ==========================================================
 
-context_prefix_fi = "Instrumentti: "
-
-#context_prefix = "lab equipment "
-#context_prefix = "scientific equipment "
-
-# ==========================================================
-#  Main endpoint
-# ==========================================================
+context_prefix = ""
 
 @app.post("/process")
 async def process_text(input_text: InputText):
     fi_text = input_text.text.strip()
 
     # Translate text
-    translated_text = translate_fi_to_en(context_prefix_fi + fi_text)
+    translated_text = translate_fi_to_en(context_prefix + fi_text)
 
     # Generate embeddings
     embedding_fi = embedding_model_fi.encode(fi_text).tolist()
@@ -197,7 +196,7 @@ async def process_batch_text(input_texts: InputTexts):
             status_code=413,
             detail=f"Payload too large. Maximum batch size is {MAX_BATCH_SIZE}."
         )
-    prefix_texts = [context_prefix_fi + text.strip() for text in input_texts.texts]
+    prefix_texts = [context_prefix + text.strip() for text in input_texts.texts]
 
     # Batch translate all Finnish texts to English
     translated_texts = translate_fi_to_en_batch(prefix_texts)

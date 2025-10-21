@@ -10,6 +10,7 @@ class InstrumentSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         instrument = Instrument.objects.create(**validated_data)
+        # TODO: Check for existing embeddings and translation for instrument with same name
         self.translate_and_update_embeddings(instrument)
         instrument.save()
         return instrument
@@ -26,6 +27,8 @@ class InstrumentSerializer(serializers.ModelSerializer):
         # Determine what fields changed
         tuotenimi_changed = instance.tuotenimi != original_tuotenimi
         tuotenimi_en_changed = instance.tuotenimi_en != original_tuotenimi_en
+
+        # TODO: Check for existing embeddings and translation for instrument with same name
 
         # Update embeddings and translations depending on which fields changed
         if tuotenimi_changed and tuotenimi_en_changed:
