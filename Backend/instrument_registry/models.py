@@ -7,6 +7,14 @@ from django.conf import settings
 import string
 import secrets
 
+
+# Abstract model for history models tracking the username
+class UsernameHistoricalModel(models.Model):
+    history_username = models.CharField(max_length=150, null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
 """
 The main model of the project. Corresponds to instruments that the customer is using.
 The fields are based on the csv file that was used as the foundation of the project.
@@ -34,9 +42,12 @@ class Instrument(models.Model):
     tilanne = models.CharField(max_length=100)
     embedding_fi = VectorField(blank=True, null=True, dimensions=768)
     embedding_en = VectorField(blank=True, null=True, dimensions=384)
-    history = HistoricalRecords(excluded_fields=['embedding_fi', 'embedding_en'])
+    history = HistoricalRecords(
+        bases=[UsernameHistoricalModel],
+        excluded_fields=['embedding_fi', 'embedding_en'],
+    )
 
-    # Can be useful for >10k instruments
+    # Indexing embeddings fields can be useful for >10k instruments
     """ class Meta:
         indexes = [
             HnswIndex(
