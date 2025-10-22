@@ -63,7 +63,6 @@ class InstrumentHistory(generics.RetrieveAPIView):
         first_record = history_records[0]
         changes = []
         # Add first record as creation event
-        # TODO: If in the future old history logs are removed, log entry from creation might get removed
         changes.append({
             'history_date': first_record.history_date,
             'history_user': first_record.history_user.full_name if first_record.history_user else None,
