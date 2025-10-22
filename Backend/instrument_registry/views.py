@@ -125,8 +125,6 @@ class InstrumentCSV(APIView):
         return response
 
 # TODO: cache for most popular searches?
-from django.db.models import Q
-
 class InstrumentSearch(APIView):
     authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]

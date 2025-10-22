@@ -8,7 +8,7 @@ from transformers import MarianMTModel, MarianTokenizer
 # Configuration
 # ==========================================================
 MAX_BATCH_SIZE = 256
-CONTEXT_PREFIX = "laboratoriolaitteen nimi: "
+CONTEXT_PREFIX = "laite: "
 EMBEDDING_BATCH_SIZE = 100
 
 # Model paths
