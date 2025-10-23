@@ -22,7 +22,10 @@ const openOverlay = () => {
 }
 
 const closeOverlay = () => {
-    showOverlay.value = false
+    showOverlay.value = false;
+    new_password.value = '';
+    confirm_new_password.value = '';
+
 }
 
 async function submitPassword() {
