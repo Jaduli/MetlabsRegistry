@@ -43,8 +43,11 @@ services:
     build:
       context: ./semantic_search_service
       dockerfile: Dockerfile.dev
+    command: >
+      sh -c "set -e;
+            python download_models.py;
+            uvicorn main:app --host 0.0.0.0 --port 8001 --reload"
     container_name: semantic-search-service
-    user: "${UID}:${GID}"
     ports:
       - "8001:8001"
     volumes:
