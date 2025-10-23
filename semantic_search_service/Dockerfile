@@ -11,14 +11,9 @@ RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/wh
 
 RUN mkdir -p /app/models
 
-# Download all models in a single layer
-RUN python -c "\
-from transformers import MarianTokenizer, MarianMTModel; \
-from sentence_transformers import SentenceTransformer; \
-MarianTokenizer.from_pretrained('Helsinki-NLP/opus-mt-fi-en').save_pretrained('/app/models/opus-mt-fi-en'); \
-MarianMTModel.from_pretrained('Helsinki-NLP/opus-mt-fi-en').save_pretrained('/app/models/opus-mt-fi-en'); \
-SentenceTransformer('TurkuNLP/sbert-uncased-finnish-paraphrase').save_pretrained('/app/models/sbert-uncased-finnish-paraphrase'); \
-SentenceTransformer('all-MiniLM-L6-v2').save_pretrained('/app/models/all-MiniLM-L6-v2')"
+# Copy the model download script and execute it
+COPY download_models.py .
+RUN python download_models.py
 
 # Clean caches to reduce image size
 RUN rm -rf ~/.cache/pip ~/.cache/huggingface

@@ -60,8 +60,6 @@ services:
     #ports:
       #- "8001:8001"
 
-
-
 volumes:
   postgres_data_test:
   semantic-models-data:
