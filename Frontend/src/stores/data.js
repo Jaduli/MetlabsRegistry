@@ -226,7 +226,7 @@ export const useDataStore = defineStore('dataStore', () => {
         { name: 'huone', weight: 0.5 },
         { name: 'lisatieto', weight: 0.2 },
       ],
-        threshold: 0.2, // 0.0 exact match, 1.0 loose match
+        threshold: 0.3, // 0.0 exact match, 1.0 loose match
         findAllMatches: true,
         minMatchCharLength: 3,
         shouldSort: true,
@@ -242,13 +242,13 @@ export const useDataStore = defineStore('dataStore', () => {
 
   const semanticSearch = async () => {
     try {
-      const lang = locale.value === 'fi' ? 'fi' : 'en'; // Determine language
+      const lang = locale.value === 'fi' ? 'fi' : 'en';
       // Semantic search with filters
       const semanticRes = await axios.get('/api/instruments/search/', {
         params: { q: searchTerm.value, lang: lang, ...filterValues.value },
         withCredentials: true
       });
-      const results = semanticRes.data
+      const results = semanticRes.data;
       // Dont allow duplicates
       return [...new Map(results.map(item => [item.id, item])).values()];
     } catch (error) {

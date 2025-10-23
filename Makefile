@@ -86,6 +86,8 @@ import-csv: ## Import CSV to database (usage: make import-csv FILE=filename.csv)
 	fi
 	@echo "📥 Importing $(FILE) to database..."
 	@docker-compose exec web python manage.py import_csv $(FILE)
+	@echo "🧠 Precomputing embeddings..."
+	@docker-compose exec web python manage.py precompute_embeddings
 
 import-csv-old: ## Import "janky" CSV with old mode (usage: make import-csv-old FILE=filename.csv)
 	@if [ -z "$(FILE)" ]; then \

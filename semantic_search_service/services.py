@@ -50,7 +50,7 @@ def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
         # Clean up tensors immediately
         del tokens, translated
 
-        # Optional cleanup and validation
+        # Translation cleanup and validation
         results = []
         for original, result in zip(texts, decoded_texts):
             result = result.strip()
