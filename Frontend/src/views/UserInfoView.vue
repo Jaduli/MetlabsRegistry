@@ -3,7 +3,7 @@ import axios from 'axios';
 import UserInfo from '@/components/UserInfo.vue';
 import ChangeAdminStatus from '@/components/ChangeAdminStatus.vue';
 import ChangeActiveStatus from '@/components/ChangeActiveStatus.vue';
-import ChangePassword from '@/components/ChangePassword.vue';
+import PasswordOverlay from '@/components/PasswordOverlay.vue';
 import { useDataStore } from '@/stores/data';
 import { useUserStore } from '@/stores/user';
 import { useAlertStore } from '@/stores/alert';
@@ -71,9 +71,10 @@ watch(
         <UserInfo :user="user"/>
       </div>
       
-      <div class="change-password">
-        <ChangePassword :user="user"/>
+      <div class="password-container">
+          <PasswordOverlay :user="user"/>
       </div>
+      
 
       <div class="make-admin" v-if=" userStore.user && user &&  userStore.user.is_superuser && 
        userStore.user.id !== user.id">
@@ -103,10 +104,15 @@ main {
   box-sizing: border-box;
 }
 
-.change-password {
-  margin-top: 20px;
-  margin-bottom: 20px;
+.password-container {
+  max-width: 600px;
+  width: 100%; 
+  margin: 20px auto;
+  padding: 1rem;
+  box-sizing: border-box;
 }
+
+
 
 .make-admin {
  
