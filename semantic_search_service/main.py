@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from typing import List
-from models import MAX_BATCH_SIZE, CONTEXT_PREFIX, EMBEDDING_BATCH_SIZE
+from models import MAX_BATCH_SIZE, CONTEXT_PREFIX, EMBEDDING_BATCH_SIZE, translation_model, embedding_model_fi, embedding_model_en
 from services import (
     translate_fi_to_en,
     translate_fi_to_en_batch,

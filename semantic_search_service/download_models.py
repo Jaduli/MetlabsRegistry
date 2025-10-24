@@ -5,20 +5,42 @@ from transformers import MarianMTModel, MarianTokenizer
 def download_models():
     """
     Downloads and saves the required models from Hugging Face to the local 'models' directory.
+    Prioritizes a fine-tuned Opus MT model if specified via environment variable.
     """
     models_dir = "models"
     os.makedirs(models_dir, exist_ok=True)
 
-    # Model: Helsinki-NLP/opus-mt-fi-en for translation
-    model_path_fi_en = os.path.join(models_dir, "opus-mt-fi-en")
+    # --- Opus MT Model for translation (Fine-tuned or original) ---
+    fine_tuned_opus_mt_id = os.getenv("FINE_TUNED_OPUS_MT_ID")
+    opus_mt_model_name = fine_tuned_opus_mt_id if fine_tuned_opus_mt_id else "Helsinki-NLP/opus-mt-fi-en"
+    model_path_fi_en = os.path.join(models_dir, opus_mt_model_name.replace("/", "_")) # Sanitize name for path
+
     if not os.path.exists(model_path_fi_en):
-        print(f"Downloading Helsinki-NLP/opus-mt-fi-en to {model_path_fi_en}...")
-        tokenizer = MarianTokenizer.from_pretrained("Helsinki-NLP/opus-mt-fi-en")
-        model = MarianMTModel.from_pretrained("Helsinki-NLP/opus-mt-fi-en")
-        model.save_pretrained(model_path_fi_en)
-        tokenizer.save_pretrained(model_path_fi_en)
+        print(f"Downloading {opus_mt_model_name} to {model_path_fi_en}...")
+        try:
+            tokenizer = MarianTokenizer.from_pretrained(opus_mt_model_name)
+            model = MarianMTModel.from_pretrained(opus_mt_model_name)
+            model.save_pretrained(model_path_fi_en)
+            tokenizer.save_pretrained(model_path_fi_en)
+            print(f"Successfully downloaded {opus_mt_model_name}.")
+        except Exception as e:
+            print(f"Error downloading {opus_mt_model_name}: {e}")
+            if fine_tuned_opus_mt_id:
+                print(f"Falling back to original model: Helsinki-NLP/opus-mt-fi-en")
+                opus_mt_model_name = "Helsinki-NLP/opus-mt-fi-en"
+                model_path_fi_en = os.path.join(models_dir, opus_mt_model_name.replace("/", "_"))
+                if not os.path.exists(model_path_fi_en):
+                    tokenizer = MarianTokenizer.from_pretrained(opus_mt_model_name)
+                    model = MarianMTModel.from_pretrained(opus_mt_model_name)
+                    model.save_pretrained(model_path_fi_en)
+                    tokenizer.save_pretrained(model_path_fi_en)
+                    print(f"Successfully downloaded fallback model: {opus_mt_model_name}.")
+                else:
+                    print(f"Fallback model {opus_mt_model_name} already exists at {model_path_fi_en}")
+            else:
+                print(f"Original model {opus_mt_model_name} could not be downloaded.")
     else:
-        print(f"Model Helsinki-NLP/opus-mt-fi-en already exists at {model_path_fi_en}")
+        print(f"Model {opus_mt_model_name} already exists at {model_path_fi_en}")
 
     # Model: TurkuNLP/sbert-uncased-finnish-paraphrase for Finnish embeddings
     model_path_fi_sbert = os.path.join(models_dir, "sbert-uncased-finnish-paraphrase")

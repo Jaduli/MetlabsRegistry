@@ -53,6 +53,9 @@ services:
     volumes:
       - ./semantic_search_service:/app
       - semantic-models-data:/app/models
+    environment:
+      - FINE_TUNED_OPUS_MT_ID=tommanni/fine-tuned-opus-mt-fi-en
+
 
   # Prod
   #semantic-search-service:

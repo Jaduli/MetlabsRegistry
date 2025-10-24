@@ -1,6 +1,7 @@
 import torch
 import logging
 import sys
+import os
 from sentence_transformers import SentenceTransformer
 from transformers import MarianMTModel, MarianTokenizer
 
@@ -8,11 +9,16 @@ from transformers import MarianMTModel, MarianTokenizer
 # Configuration
 # ==========================================================
 MAX_BATCH_SIZE = 256
-CONTEXT_PREFIX = "laite: "
+CONTEXT_PREFIX = ""
 EMBEDDING_BATCH_SIZE = 100
 
+# --- Opus MT Model for translation (Fine-tuned or original) ---
+fine_tuned_opus_mt_id = os.getenv("FINE_TUNED_OPUS_MT_ID")
+opus_mt_model_name = fine_tuned_opus_mt_id if fine_tuned_opus_mt_id else "Helsinki-NLP/opus-mt-fi-en"
+sanitized_model_name = opus_mt_model_name.replace("/", "_")
+
 # Model paths
-TRANSLATION_MODEL_PATH = "/app/models/opus-mt-fi-en"
+TRANSLATION_MODEL_PATH = f"/app/models/{sanitized_model_name}"
 EMBEDDING_MODEL_FI_PATH = "/app/models/sbert-uncased-finnish-paraphrase"
 EMBEDDING_MODEL_EN_PATH = "/app/models/all-MiniLM-L6-v2"
 
