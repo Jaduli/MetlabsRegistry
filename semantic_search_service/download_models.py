@@ -10,7 +10,7 @@ def download_models():
     models_dir = "models"
     os.makedirs(models_dir, exist_ok=True)
 
-    # --- Opus MT Model for translation (Fine-tuned or original) ---
+    # Model: Opus MT Model for translation (Fine-tuned or original)
     fine_tuned_opus_mt_id = os.getenv("FINE_TUNED_OPUS_MT_ID")
     opus_mt_model_name = fine_tuned_opus_mt_id if fine_tuned_opus_mt_id else "Helsinki-NLP/opus-mt-fi-en"
     model_path_fi_en = os.path.join(models_dir, opus_mt_model_name.replace("/", "_")) # Sanitize name for path

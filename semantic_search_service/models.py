@@ -38,10 +38,10 @@ logger.addHandler(handler)
 # ==========================================================
 torch.set_grad_enabled(False)
 
-#torch.set_num_threads(2)  # Adjust based on available cores
-""" # Limit thread usage to prevent memory bloat
-os.environ["OMP_NUM_THREADS"] = "2"
-os.environ["MKL_NUM_THREADS"] = "2" """
+torch.set_num_threads(3)  # Adjust based on available cores
+# Limit thread usage to prevent memory bloat
+os.environ["OMP_NUM_THREADS"] = "3"
+os.environ["MKL_NUM_THREADS"] = "3"
 
 # ==========================================================
 # Load Translation Model
