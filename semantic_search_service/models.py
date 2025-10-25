@@ -8,8 +8,9 @@ from transformers import MarianMTModel, MarianTokenizer
 # ==========================================================
 # Configuration
 # ==========================================================
+
 MAX_BATCH_SIZE = 256
-CONTEXT_PREFIX = ""
+CONTEXT_PREFIX = "laite: "
 EMBEDDING_BATCH_SIZE = 100
 
 # --- Opus MT Model for translation (Fine-tuned or original) ---
@@ -25,6 +26,7 @@ EMBEDDING_MODEL_EN_PATH = "/app/models/all-MiniLM-L6-v2"
 # ==========================================================
 # Logging setup
 # ==========================================================
+
 log_formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -36,6 +38,7 @@ logger.addHandler(handler)
 # ==========================================================
 # CPU and memory optimization settings
 # ==========================================================
+
 torch.set_grad_enabled(False)
 
 torch.set_num_threads(3)  # Adjust based on available cores
