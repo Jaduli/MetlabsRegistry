@@ -1,7 +1,14 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from typing import List
-from models import MAX_BATCH_SIZE, CONTEXT_PREFIX, EMBEDDING_BATCH_SIZE, translation_model, embedding_model_fi, embedding_model_en
+from models import (
+    MAX_BATCH_SIZE,
+    CONTEXT_PREFIX,
+    EMBEDDING_BATCH_SIZE,
+    warm_up_models,
+    ensure_models_loaded,
+)
 from services import (
     translate_fi_to_en,
     translate_fi_to_en_batch,
@@ -13,6 +20,19 @@ from services import (
 )
 
 app = FastAPI()
+
+
+@app.on_event("startup")
+async def load_models_on_startup():
+    """Preload and warm models before accepting requests."""
+    await run_in_threadpool(warm_up_models)
+
+
+@app.get("/healthz", tags=["health"])
+async def health_check():
+    """Report readiness once models are available."""
+    ensure_models_loaded()
+    return {"status": "ok"}
 
 # ==========================================================
 # Pydantic Schemas

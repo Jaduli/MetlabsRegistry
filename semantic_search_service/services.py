@@ -2,11 +2,10 @@ from typing import List
 import gc
 import torch
 from models import (
-    translation_tokenizer,
-    translation_model,
-    embedding_model_fi,
-    embedding_model_en,
-    logger
+    get_translation_components,
+    get_embedding_model_fi,
+    get_embedding_model_en,
+    logger,
 )
 
 # ==========================================================
@@ -14,9 +13,10 @@ from models import (
 # ==========================================================
 def translate_fi_to_en(text: str) -> str:
     try:
-        tokens = translation_tokenizer(text, return_tensors="pt", padding=True)
-        translated = translation_model.generate(**tokens)
-        result = translation_tokenizer.decode(translated[0], skip_special_tokens=True).strip()
+        tokenizer, model = get_translation_components()
+        tokens = tokenizer(text, return_tensors="pt", padding=True)
+        translated = model.generate(**tokens)
+        result = tokenizer.decode(translated[0], skip_special_tokens=True).strip()
         if len(result) > 3 * len(text) or len(result) > 100:
             return "Translation Failed"
         # If prefix is applied
@@ -29,8 +29,9 @@ def translate_fi_to_en(text: str) -> str:
 def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
     """Batch translate Finnish texts to English efficiently"""
     try:
+        tokenizer, model = get_translation_components()
         # Tokenize all input texts at once
-        tokens = translation_tokenizer(
+        tokens = tokenizer(
             texts,
             return_tensors="pt",
             padding=True,
@@ -38,10 +39,10 @@ def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
         )
 
         # Generate all translations
-        translated = translation_model.generate(**tokens)
+        translated = model.generate(**tokens)
 
         # Batch decode all generated sequences
-        decoded_texts = translation_tokenizer.batch_decode(
+        decoded_texts = tokenizer.batch_decode(
             translated,
             skip_special_tokens=True,
             clean_up_tokenization_spaces=True
@@ -73,15 +74,18 @@ def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
 # ==========================================================
 def embed_fi(text: str) -> list:
     """Generate Finnish embedding for a single text"""
-    return embedding_model_fi.encode(text).tolist()
+    model = get_embedding_model_fi()
+    return model.encode(text).tolist()
 
 def embed_en(text: str) -> list:
     """Generate English embedding for a single text"""
-    return embedding_model_en.encode(text).tolist()
+    model = get_embedding_model_en()
+    return model.encode(text).tolist()
 
 def embed_fi_batch(texts: List[str], batch_size: int = 100) -> list:
     """Generate Finnish embeddings for multiple texts"""
-    return embedding_model_fi.encode(
+    model = get_embedding_model_fi()
+    return model.encode(
         texts, 
         batch_size=batch_size, 
         show_progress_bar=False,
@@ -90,7 +94,8 @@ def embed_fi_batch(texts: List[str], batch_size: int = 100) -> list:
 
 def embed_en_batch(texts: List[str], batch_size: int = 100) -> list:
     """Generate English embeddings for multiple texts"""
-    return embedding_model_en.encode(
+    model = get_embedding_model_en()
+    return model.encode(
         texts,
         batch_size=batch_size, 
         show_progress_bar=False,
