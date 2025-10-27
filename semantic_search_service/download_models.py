@@ -28,12 +28,12 @@ def download_models():
         print(f"Downloading {fi_sbert}...")
         SentenceTransformer(fi_sbert).save(fi_sbert_path)
 
-    # --- English MiniLM model ---
-    en_minilm = "all-MiniLM-L6-v2"
-    en_minilm_path = os.path.join(models_dir, "all-MiniLM-L6-v2")
-    if not os.path.exists(en_minilm_path):
-        print(f"Downloading {en_minilm}...")
-        SentenceTransformer(en_minilm).save(en_minilm_path)
+    # --- English MPNet model ---
+    en_mpnet = "sentence-transformers/all-mpnet-base-v2"
+    en_mpnet_path = os.path.join(models_dir, "all-mpnet-base-v2")
+    if not os.path.exists(en_mpnet_path):
+        print(f"Downloading {en_mpnet}...")
+        SentenceTransformer(en_mpnet).save(en_mpnet_path)
 
 
 if __name__ == "__main__":

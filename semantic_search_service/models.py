@@ -12,7 +12,8 @@ from transformers import MarianMTModel, MarianTokenizer
 # ==========================================================
 
 MAX_BATCH_SIZE = 256
-CONTEXT_PREFIX = "laite: "
+CONTEXT_PREFIX = "tieteellinen instrumentti: "
+CONTEXT_PREFIX_EN = "scientific instrument: "
 EMBEDDING_BATCH_SIZE = 100
 
 # --- Opus MT Model for translation (Fine-tuned or original) ---
@@ -23,7 +24,7 @@ sanitized_model_name = opus_mt_model_name.replace("/", "_")
 # Model paths
 TRANSLATION_MODEL_PATH = f"/app/models/{sanitized_model_name}"
 EMBEDDING_MODEL_FI_PATH = "/app/models/sbert-uncased-finnish-paraphrase"
-EMBEDDING_MODEL_EN_PATH = "/app/models/all-MiniLM-L6-v2"
+EMBEDDING_MODEL_EN_PATH = "/app/models/all-mpnet-base-v2"
 
 # ==========================================================
 # Logging setup
@@ -161,6 +162,7 @@ def warm_up_models():
 __all__ = [
     "MAX_BATCH_SIZE",
     "CONTEXT_PREFIX",
+    "CONTEX_PREFIX_EN",
     "EMBEDDING_BATCH_SIZE",
     "ensure_models_loaded",
     "warm_up_models",

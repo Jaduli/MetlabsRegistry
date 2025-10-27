@@ -5,6 +5,7 @@ from typing import List
 from models import (
     MAX_BATCH_SIZE,
     CONTEXT_PREFIX,
+    CONTEXT_PREFIX_EN,
     EMBEDDING_BATCH_SIZE,
     warm_up_models,
     ensure_models_loaded,
@@ -54,9 +55,9 @@ async def process_text(input_text: InputText):
     translated_text = translate_fi_to_en(CONTEXT_PREFIX + fi_text)
 
     # Generate embeddings
-    embedding_fi_result = embed_fi(fi_text)
+    embedding_fi_result = embed_fi(CONTEXT_PREFIX + fi_text)
     embedding_en_result = (
-        embed_en(translated_text)
+        embed_en(CONTEXT_PREFIX_EN + translated_text)
         if translated_text != "Translation Failed"
         else None
     )
@@ -82,15 +83,16 @@ async def process_batch_text(input_texts: InputTexts):
     translated_texts = translate_fi_to_en_batch(prefix_texts)
 
     # Generate Finnish embeddings
-    embeddings_fi = embed_fi_batch(input_texts.texts, EMBEDDING_BATCH_SIZE)
+    embeddings_fi = embed_fi_batch(prefix_texts, EMBEDDING_BATCH_SIZE)
     
     # Generate English embeddings only for successful translations
-    valid_translations = [t for t in translated_texts if t != "Translation Failed"]
-    if valid_translations:
-        embeddings_en_valid = embed_en_batch(valid_translations, EMBEDDING_BATCH_SIZE)
+    raw_valid_translations = [t for t in translated_texts if t != "Translation Failed"]
+    if raw_valid_translations:
+        prefixed_valid_translations = [CONTEXT_PREFIX_EN + t for t in raw_valid_translations]
+        embeddings_en_valid = embed_en_batch(prefixed_valid_translations, EMBEDDING_BATCH_SIZE)
         # Build dictionary for quick lookup
         en_embeddings_dict = {
-            text: emb.tolist() for text, emb in zip(valid_translations, embeddings_en_valid)
+            text: emb.tolist() for text, emb in zip(raw_valid_translations, embeddings_en_valid)
         }
     else:
         en_embeddings_dict = {}
@@ -113,10 +115,10 @@ async def process_batch_text(input_texts: InputTexts):
 
 @app.post("/embed_fi")
 async def embed_fi_endpoint(input_text: InputText):
-    embedding = embed_fi(input_text.text.strip())
+    embedding = embed_fi(CONTEXT_PREFIX + input_text.text.strip())
     return {"embedding": embedding}
 
 @app.post("/embed_en")
 async def embed_en_endpoint(input_text: InputText):
-    embedding = embed_en(input_text.text.strip())
+    embedding = embed_en(CONTEXT_PREFIX_EN + input_text.text.strip())
     return {"embedding": embedding}
