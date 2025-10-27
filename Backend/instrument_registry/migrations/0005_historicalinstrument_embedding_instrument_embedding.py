@@ -2,6 +2,7 @@
 
 from django.db import migrations
 import pgvector.django.vector
+from pgvector.django import VectorExtension
 
 
 class Migration(migrations.Migration):
@@ -11,6 +12,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        VectorExtension(),
         migrations.AddField(
             model_name='historicalinstrument',
             name='embedding',
