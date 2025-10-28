@@ -63,33 +63,46 @@ class InstrumentSerializer(serializers.ModelSerializer):
         return instance
 
     def _translate_and_update_embeddings(self, instrument):
-        try:
-            response = requests.post("http://semantic-search-service:8001/process", json={"text": instrument.tuotenimi})
-            if response.status_code == 200:
-                data = response.json()
-                instrument.tuotenimi_en = data['translated_text']
-                instrument.embedding_fi = data['embedding_fi']
-                instrument.embedding_en = data['embedding_en']
-        except requests.exceptions.RequestException as e:
-            print(f"Error connecting to semantic search service: {e}")
+        data = self._post_to_service("/process", {"text": instrument.tuotenimi})
+        translated_text = data.get('translated_text')
+        embedding_fi = data.get('embedding_fi')
+        embedding_en = data.get('embedding_en')
+
+        if (
+            not translated_text
+            or translated_text.strip().lower() == "translation failed"
+            or not embedding_fi
+            or not embedding_en
+        ):
+            raise serializers.ValidationError(
+                "Semantic search service could not generate embeddings. Please try again."
+            )
+
+        instrument.tuotenimi_en = translated_text
+        instrument.embedding_fi = embedding_fi
+        instrument.embedding_en = embedding_en
 
     def _update_embedding_fi(self, instrument):
-        try:
-            response = requests.post("http://semantic-search-service:8001/embed_fi", json={"text": instrument.tuotenimi})
-            if response.status_code == 200:
-                data = response.json()
-                instrument.embedding_fi = data['embedding']
-        except requests.exceptions.RequestException as e:
-            print(f"Error connecting to semantic search service: {e}")
+        data = self._post_to_service("/embed_fi", {"text": instrument.tuotenimi})
+        embedding_fi = data.get('embedding')
+
+        if not embedding_fi:
+            raise serializers.ValidationError(
+                "Semantic search service could not generate Finnish embeddings. Please try again."
+            )
+
+        instrument.embedding_fi = embedding_fi
 
     def _update_embedding_en(self, instrument):
-        try:
-            response = requests.post("http://semantic-search-service:8001/embed_en", json={"text": instrument.tuotenimi_en})
-            if response.status_code == 200:
-                data = response.json()
-                instrument.embedding_en = data['embedding']
-        except requests.exceptions.RequestException as e:
-            print(f"Error connecting to semantic search service: {e}")
+        data = self._post_to_service("/embed_en", {"text": instrument.tuotenimi_en})
+        embedding_en = data.get('embedding')
+
+        if not embedding_en:
+            raise serializers.ValidationError(
+                "Semantic search service could not generate English embeddings. Please try again."
+            )
+
+        instrument.embedding_en = embedding_en
 
     def _find_existing_translation(self, tuotenimi):
         """Check if translation already exists for this name"""
@@ -98,6 +111,25 @@ class InstrumentSerializer(serializers.ModelSerializer):
         ).exclude(
             tuotenimi_en__in=["", "Translation Failed"]
         ).first()
+
+    def _post_to_service(self, endpoint, payload):
+        url = f"http://semantic-search-service:8001{endpoint}"
+        try:
+            response = requests.post(
+                url,
+                json=payload,
+                timeout=5.0
+            )
+            response.raise_for_status()
+        except requests.Timeout:
+            raise serializers.ValidationError("Semantic search service request timed out.")
+        except requests.RequestException as exc:
+            raise serializers.ValidationError(f"Semantic search service error: {exc}")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise serializers.ValidationError("Semantic search service returned invalid JSON.")
 
 
 # Instrument serializer for CSV import/export.

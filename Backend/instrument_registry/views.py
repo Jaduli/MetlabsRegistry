@@ -157,10 +157,13 @@ class InstrumentSearch(APIView):
                 service_url = "http://semantic-search-service:8001/embed_en"
                 threshold = ENGLISH_SIMILARITY_THRESHOLD
 
-            response = requests.post(service_url, json={"text": search_term})
-            if response.status_code != 200:
-                return Response({'message': 'error from semantic search service'}, status=500)
-            
+            response = requests.post(
+                service_url,
+                json={"text": search_term},
+                timeout=5.0
+            )
+            response.raise_for_status()
+
             search_embedding = response.json().get('embedding')
             if not search_embedding:
                 return Response({'message': 'could not generate embedding for search term'}, status=500)
@@ -175,9 +178,15 @@ class InstrumentSearch(APIView):
             serializer = InstrumentSerializer(instruments, many=True)
             return Response(serializer.data)
 
-        except requests.exceptions.RequestException as e:
+        except requests.Timeout:
+            print("Semantic search service request timed out")
+            return Response({'message': 'semantic search service request timed out'}, status=504)
+        except requests.RequestException as e:
             print(f"Error connecting to semantic search service: {e}")
             return Response({'message': 'could not connect to semantic search service'}, status=500)
+        except ValueError:
+            print("Semantic search service returned invalid JSON")
+            return Response({'message': 'invalid response from semantic search service'}, status=500)
 
 
 class ServiceValueSet(APIView):
