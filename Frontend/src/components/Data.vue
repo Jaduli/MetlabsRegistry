@@ -1,14 +1,23 @@
 <script setup>
 import { useDataStore } from '@/stores/data'
-import { computed, ref } from 'vue';
+import { computed, ref, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import DetailsOverlay from './DetailsOverlay.vue';
 import { useMediaQuery } from '@vueuse/core';
+import { Modal } from 'bootstrap';
 
 const { t } = useI18n();
 const store = useDataStore();
 const clickedObject = ref({})
 const isMobile = useMediaQuery('(max-width: 768px');
+let modalInstance = null;
+
+onMounted(() => {
+  const modalElement = document.getElementById('dataModal');
+  if (modalElement) {
+    modalInstance = new Modal(modalElement);
+  }
+});
 
 // Sarakkeet:
 // Columns:
@@ -132,7 +141,10 @@ const startResize = (event, column) => {
 };
 
 const openOverlay = (item) => {
-  clickedObject.value = { ...item }
+  clickedObject.value = { ...item };
+  if (modalInstance) {
+    modalInstance.show();
+  }
 }
 
 const handleUpdateItem = (updatedItem) => {
