@@ -143,7 +143,7 @@ class InstrumentSearch(APIView):
         if not search_term:
             return Response({'message': 'search term not provided'}, status=400)
 
-        # Thresholds for similarity
+        # Thresholds for search term - search result similarity
         FINNISH_SIMILARITY_THRESHOLD = 0.20
         ENGLISH_SIMILARITY_THRESHOLD = 0.30
 

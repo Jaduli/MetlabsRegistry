@@ -4,6 +4,9 @@ import requests
 
 # Default instrument serializer for views and such.
 class InstrumentSerializer(serializers.ModelSerializer):
+    # If true, update English name for all instruments with the same Finnish name
+    update_duplicates = serializers.BooleanField(write_only=True, required=False)
+
     class Meta:
         model = Instrument
         exclude = ['embedding_fi', 'embedding_en']
@@ -28,6 +31,9 @@ class InstrumentSerializer(serializers.ModelSerializer):
             return instrument
     
     def update(self, instance, validated_data):
+        # Pop the update_duplicates flag from the validated_data so it's not set on the instance
+        update_duplicates_flag = validated_data.pop('update_duplicates', False)
+
         # Get the original values before any changes are made
         original_tuotenimi = instance.tuotenimi
         original_tuotenimi_en = instance.tuotenimi_en
@@ -35,8 +41,6 @@ class InstrumentSerializer(serializers.ModelSerializer):
         # Manually update the instance with all validated data
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
-
-        #TODO: If tuotenimi_en in changed, update all items with same name?
 
         # Determine what fields changed
         tuotenimi_changed = instance.tuotenimi != original_tuotenimi
@@ -60,6 +64,19 @@ class InstrumentSerializer(serializers.ModelSerializer):
             self._update_embedding_en(instance)
         
         instance.save()
+
+        if update_duplicates_flag and tuotenimi_en_changed:
+            # Find all other instruments with the same 'tuotenimi'
+            duplicate_instruments = Instrument.objects.filter(
+                tuotenimi__iexact=instance.tuotenimi
+            ).exclude(pk=instance.pk)
+
+            # Update each duplicate
+            for instrument in duplicate_instruments:
+                instrument.tuotenimi_en = instance.tuotenimi_en
+                self._update_embedding_en(instrument) # Regenerate the English embedding
+                instrument.save()
+
         return instance
 
     def _translate_and_update_embeddings(self, instrument):
