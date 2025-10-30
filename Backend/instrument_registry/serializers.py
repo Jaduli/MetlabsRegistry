@@ -29,7 +29,7 @@ class InstrumentSerializer(serializers.ModelSerializer):
             self._translate_and_update_embeddings(instrument)
             instrument.save()
             return instrument
-    
+
     def update(self, instance, validated_data):
         # Pop the update_duplicates flag from the validated_data so it's not set on the instance
         update_duplicates_flag = validated_data.pop('update_duplicates', False)
@@ -65,7 +65,7 @@ class InstrumentSerializer(serializers.ModelSerializer):
         
         instance.save()
 
-        if update_duplicates_flag and tuotenimi_en_changed:
+        if update_duplicates_flag and tuotenimi_en_changed and not tuotenimi_changed:
             # Find all other instruments with the same 'tuotenimi'
             duplicate_instruments = Instrument.objects.filter(
                 tuotenimi__iexact=instance.tuotenimi
