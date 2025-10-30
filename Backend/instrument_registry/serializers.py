@@ -72,10 +72,12 @@ class InstrumentSerializer(serializers.ModelSerializer):
             ).exclude(pk=instance.pk)
 
             # Update each duplicate
+            cached_embedding = instance.embedding_en
             for instrument in duplicate_instruments:
                 instrument.tuotenimi_en = instance.tuotenimi_en
-                self._update_embedding_en(instrument) # Regenerate the English embedding
-                instrument.save()
+                instrument.embedding_en = cached_embedding
+                instrument.save(update_fields=["tuotenimi_en", "embedding_en"])
+
 
         return instance
 
