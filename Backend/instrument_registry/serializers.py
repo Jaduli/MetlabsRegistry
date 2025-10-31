@@ -124,7 +124,6 @@ class InstrumentSerializer(serializers.ModelSerializer):
         instrument.embedding_en = embedding_en
 
     def _find_existing_translation(self, tuotenimi):
-        """Check if translation already exists for this name"""
         return Instrument.objects.filter(
             tuotenimi__iexact=tuotenimi
         ).exclude(
