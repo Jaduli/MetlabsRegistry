@@ -245,7 +245,7 @@ export const useDataStore = defineStore('dataStore', () => {
       const lang = locale.value === 'fi' ? 'fi' : 'en';
       // Semantic search with filters
       const semanticRes = await axios.get('/api/instruments/search/', {
-        params: { q: searchTerm.value, lang: lang, ...filterValues.value },
+        params: { q: searchTerm.value, lang: 'en' },
         withCredentials: true
       });
       const results = semanticRes.data;

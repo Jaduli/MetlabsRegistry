@@ -15,10 +15,9 @@ from knox.views import LoginView as KnoxLoginView
 from django.db.models import Q
 from pgvector.django import CosineDistance
 import requests
+from lingua import Language, LanguageDetectorBuilder
 from django.core.exceptions import ValidationError
 from django.contrib.auth.password_validation import validate_password
-from pgvector.django import CosineDistance
-import requests
 
 # Custom authentication class to handle login tokens in HttpOnly cookies
 class CookieTokenAuthentication(TokenAuthentication):
@@ -124,6 +123,41 @@ class InstrumentCSV(APIView):
         copyfileobj(source, response)
         return response
 
+SEMANTIC_SERVICE_BASE_URL = "http://semantic-search-service:8001"
+SEMANTIC_SERVICE_PROCESS_ENDPOINT = f"{SEMANTIC_SERVICE_BASE_URL}/process"
+SEMANTIC_SERVICE_EMBED_EN_ENDPOINT = f"{SEMANTIC_SERVICE_BASE_URL}/embed_en"
+
+LANGUAGE_DETECTOR = LanguageDetectorBuilder.from_languages(
+    Language.ENGLISH,
+    Language.FINNISH
+).build()
+
+ENGLISH_CONFIDENCE_MIN = 0.60
+CONFIDENCE_MARGIN = 0.10
+
+def should_translate_to_english(text: str) -> bool:
+    """
+    Decide whether to route the query through the Finnish->English translation step.
+    We translate unless the detector is clearly confident the text is already English.
+    """
+    if not text:
+        return True
+
+    confidence_map = {
+        confidence.language: confidence.value
+        for confidence in LANGUAGE_DETECTOR.compute_language_confidence_values(text)
+    }
+
+    english_conf = confidence_map.get(Language.ENGLISH, 0.0)
+    finnish_conf = confidence_map.get(Language.FINNISH, 0.0)
+
+    is_confident_english = (
+        english_conf >= ENGLISH_CONFIDENCE_MIN and
+        english_conf - finnish_conf >= CONFIDENCE_MARGIN
+    )
+
+    return not is_confident_english
+
 class InstrumentSearch(APIView):
     authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
@@ -131,10 +165,6 @@ class InstrumentSearch(APIView):
     def get(self, request):
         search_term = request.query_params.get('q', None)
         search_lang = request.query_params.get('lang')
-        filter_yksikko = request.query_params.get('yksikko', None)
-        filter_huone = request.query_params.get('huone', None)
-        filter_vastuuhenkilo = request.query_params.get('vastuuhenkilo', None)
-        filter_tilanne = request.query_params.get('tilanne', None)
 
         # Strip quotes if present
         if isinstance(search_lang, str):
@@ -148,20 +178,31 @@ class InstrumentSearch(APIView):
         ENGLISH_SIMILARITY_THRESHOLD = 0.30
 
         try:
-            if search_lang == 'fi':
-                embedding_field = 'embedding_fi'
-                service_url = "http://semantic-search-service:8001/embed_fi"
-                threshold = FINNISH_SIMILARITY_THRESHOLD
-            else:
-                embedding_field = 'embedding_en'
-                service_url = "http://semantic-search-service:8001/embed_en"
-                threshold = ENGLISH_SIMILARITY_THRESHOLD
-
-            response = requests.post(service_url, json={"text": search_term})
-            if response.status_code != 200:
-                return Response({'message': 'error from semantic search service'}, status=500)
             
-            search_embedding = response.json().get('embedding')
+            embedding_field = 'embedding_en'
+            threshold = ENGLISH_SIMILARITY_THRESHOLD
+            
+            if should_translate_to_english(search_term):
+                response = requests.post(
+                    SEMANTIC_SERVICE_PROCESS_ENDPOINT,
+                    json={"text": search_term},
+                    timeout=5.0
+                )
+                if response.status_code != 200:
+                    return Response({'message': 'error from semantic search service'}, status=500)
+                service_payload = response.json()
+                search_embedding = service_payload.get('embedding_en')
+            else:
+                response = requests.post(
+                    SEMANTIC_SERVICE_EMBED_EN_ENDPOINT,
+                    json={"text": search_term},
+                    timeout=5.0
+                )
+                if response.status_code != 200:
+                    return Response({'message': 'error from semantic search service'}, status=500)
+                service_payload = response.json()
+                search_embedding = service_payload.get('embedding')
+            
             if not search_embedding:
                 return Response({'message': 'could not generate embedding for search term'}, status=500)
             
@@ -169,16 +210,6 @@ class InstrumentSearch(APIView):
             instruments = Instrument.objects.annotate(
                 distance=CosineDistance(embedding_field, search_embedding)
             ).filter(distance__lt=threshold).defer('embedding_fi', 'embedding_en')
-
-            # Apply frontend filters if provided
-            if filter_yksikko:
-                instruments = instruments.filter(yksikko=filter_yksikko)
-            if filter_huone:
-                instruments = instruments.filter(huone=filter_huone)
-            if filter_vastuuhenkilo:
-                instruments = instruments.filter(vastuuhenkilo=filter_vastuuhenkilo)
-            if filter_tilanne:
-                instruments = instruments.filter(tilanne=filter_tilanne)
 
             instruments = instruments.order_by('distance')[:60]
 
