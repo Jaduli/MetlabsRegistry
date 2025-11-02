@@ -1,16 +1,43 @@
 from typing import List
 import gc
+import re
 import torch
 from models import (
     get_translation_components,
     get_embedding_model_fi,
     get_embedding_model_en,
+    CONTEXT_PREFIX_EN,
     logger,
 )
 
 # ==========================================================
 # Translation Functions
 # ==========================================================
+
+_context_pattern_cache = {}
+
+
+def _strip_context_prefix(text: str, expected_prefix: str) -> str:
+    """Remove the injected context prefix in a case-insensitive, punctuation-tolerant way."""
+    normalized = text.strip()
+    if not expected_prefix:
+        return normalized
+
+    cache_key = expected_prefix.lower()
+    pattern = _context_pattern_cache.get(cache_key)
+    if pattern is None:
+        prefix_core = expected_prefix.strip()
+        # Drop trailing colon (if present) and surrounding whitespace
+        if prefix_core.endswith(":"):
+            prefix_core = prefix_core[:-1]
+        prefix_core = prefix_core.rstrip()
+        pattern = re.compile(rf"^{re.escape(prefix_core)}\s*[:：]\s*", re.IGNORECASE)
+        _context_pattern_cache[cache_key] = pattern
+
+    stripped = pattern.sub("", normalized, count=1)
+    return stripped.lstrip() if stripped != normalized else normalized
+
+
 def translate_fi_to_en(text: str) -> str:
     try:
         tokenizer, model = get_translation_components()
@@ -19,9 +46,8 @@ def translate_fi_to_en(text: str) -> str:
         result = tokenizer.decode(translated[0], skip_special_tokens=True).strip()
         if len(result) > 3 * len(text) or len(result) > 100:
             return "Translation Failed"
-        # If prefix is applied
-        result = result.split(": ")[-1]
-        return result
+        # Remove injected context prefix only when it matches the expected pattern
+        return _strip_context_prefix(result, CONTEXT_PREFIX_EN)
     except Exception as e:
         logger.error(f"Translation failed for text: '{text}'. Error: {e}", exc_info=True)
         return "Translation Failed"
@@ -58,8 +84,8 @@ def translate_fi_to_en_batch(texts: List[str]) -> List[str]:
             if len(result) > 3 * len(original) or len(result) > 100:
                 result = "Translation Failed"
             else:
-                # If prefix is applied
-                result = result.split(": ")[-1]
+                # Remove injected context prefix only when it matches the expected pattern
+                result = _strip_context_prefix(result, CONTEXT_PREFIX_EN)
             results.append(result)
 
         return results
