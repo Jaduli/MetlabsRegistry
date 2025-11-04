@@ -1,11 +1,16 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import axios from 'axios'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import Fuse from 'fuse.js'
+
 
 import { parseQueryToRpn, evaluateRpnBoolean } from '../searchUtils/index'
 
 export const useDataStore = defineStore('dataStore', () => {
+  const { locale } = useI18n() 
+
   const route = useRoute()
   const router = useRouter()
   const originalData = ref([])
@@ -20,6 +25,9 @@ export const useDataStore = defineStore('dataStore', () => {
   const sortColumn = ref('')
   const sortDirection = ref('none')
   const searchTerm = ref('')
+  const DEFAULT_SEARCH_MODE = 'direct'
+  const SUPPORTED_SEARCH_MODES = ['direct', 'smart']
+  const searchMode = ref(DEFAULT_SEARCH_MODE)
   const filterValues = ref({
   yksikko: null,
   huone: null,
@@ -151,20 +159,38 @@ export const useDataStore = defineStore('dataStore', () => {
     )
     updateVisibleData()
   }
+  
+  const updateDuplicateTuotenimiEN = (fiName, newEn) => {
+    const normalized = (fiName || '').trim().toLowerCase()
+    const updateList = (list) =>
+      list.map(obj =>
+        (obj.tuotenimi || '').trim().toLowerCase() === normalized
+          ? { ...obj, tuotenimi_en: newEn }
+          : obj
+      )
+
+    originalData.value = updateList(originalData.value)
+    filteredData.value = updateList(filteredData.value)
+    searchedData.value = updateList(searchedData.value)
+    data.value = updateList(data.value)
+  }
+
+
   const addObject = (object) => {
     originalData.value.push(object)
     updateVisibleData()
   }
-  const filterData = () => {
+
+  const filterData = async () => {
 
     currentPage.value = 1
 
     updateURL()
-    applySearchAndFilter()
-  
+    await applySearchAndFilter()
+
   }
 
-  function searchData(clear) {
+  async function searchData(clear) {
     if (clear) {
       searchTerm.value = '';
     }
@@ -172,7 +198,7 @@ export const useDataStore = defineStore('dataStore', () => {
     currentPage.value = 1
 
     updateURL()
-    applySearchAndFilter()
+    await applySearchAndFilter()
   }
 
   function updateURL() {
@@ -199,6 +225,12 @@ export const useDataStore = defineStore('dataStore', () => {
       delete query.page
     }
 
+    if (searchMode.value && searchMode.value !== DEFAULT_SEARCH_MODE) {
+      query.search_mode = searchMode.value
+    } else {
+      delete query.search_mode
+    }
+
     router.replace({ query }).catch(() => {})
   }
 
@@ -220,76 +252,136 @@ export const useDataStore = defineStore('dataStore', () => {
     updateVisibleData()
   })
 
-  function applySearchAndFilter() {
-
-    const lowerSearch = searchTerm.value.toLowerCase()
+  const applySearchAndFilter = async () => {
+    const searchTermSanitized = searchTerm.value.trim().replace(/\s+/g, " ").toLowerCase(); //Trims whitespaces from beginning and end and replace identifies additinal whitespaces between words
 
     // Apply filters
-    const filtered = originalData.value.filter(item => {
-      let match = true
-      if (filterValues.value.yksikko)
-        match = match && item.yksikko === filterValues.value.yksikko
-      if (filterValues.value.huone)
-        match = match && item.huone === filterValues.value.huone
-      if (filterValues.value.vastuuhenkilo)
-        match = match && item.vastuuhenkilo === filterValues.value.vastuuhenkilo
-      if (filterValues.value.tilanne)
-        match = match && item.tilanne === filterValues.value.tilanne
-      return match
-    })
-
+    const fv = filterValues.value
+    const filtered = originalData.value.filter(item => 
+      (!fv.yksikko || item.yksikko === fv.yksikko) && 
+      (!fv.huone || item.huone == fv.huone) &&
+      (!fv.vastuuhenkilo || item.vastuuhenkilo == fv.vastuuhenkilo) &&
+      (!fv.tilanne || item.tilanne === fv.tilanne)
+    )
     filteredData.value = filtered
 
     // Apply search term
     let results = filtered
-    if (lowerSearch) {
-      const hasBooleanOperator = /\b(AND|OR|NOT)\b/i.test(searchTerm.value) || /\b[A-Za-z_][A-Za-z0-9_]*\s*:/i.test(searchTerm.value)
-      if (hasBooleanOperator) {
-        results = filtered.filter((item) => matchesBooleanQuery(item, searchTerm.value))
-      } else { 
-        results = filtered.filter((item) =>
-          (item.id.toString().includes(lowerSearch)) ||
-          (item.tay_numero && item.tay_numero.toLowerCase().includes(lowerSearch)) ||
-          (item.sarjanumero && item.sarjanumero.toLowerCase().includes(lowerSearch)) ||
-          (item.toimituspvm && item.toimituspvm.toString().toLowerCase().includes(lowerSearch)) ||
-          (item.toimittaja && item.toimittaja.toLowerCase().includes(lowerSearch)) ||
-          (item.lisatieto && item.lisatieto.toLowerCase().includes(lowerSearch)) ||
-          (item.vanha_sijainti && item.vanha_sijainti.toLowerCase().includes(lowerSearch)) ||
-          (item.tuotenimi && item.tuotenimi.toLowerCase().includes(lowerSearch)) ||
-          (item.merkki_ja_malli && item.merkki_ja_malli.toLowerCase().includes(lowerSearch)) ||
-          (item.yksikko && item.yksikko.toLowerCase().includes(lowerSearch)) ||
-          (item.kampus && item.kampus.toLowerCase().includes(lowerSearch)) ||
-          (item.rakennus && item.rakennus.toLowerCase().includes(lowerSearch)) ||
-          (item.huone && item.huone.toLowerCase().includes(lowerSearch)) ||
-          (item.vastuuhenkilo && item.vastuuhenkilo.toLowerCase().includes(lowerSearch)) ||
-          (item.tilanne && item.tilanne.toLowerCase().includes(lowerSearch))
-        )
+    if (searchTermSanitized) {
+      switch(searchMode.value) {
+        case 'direct':
+          results = directSearch(filtered, searchTermSanitized)
+          break
+        case 'smart':
+          results = await smartSearch(filtered, searchTermSanitized)
+          break
       }
     }
     searchedData.value = results
     numberOfPages.value = Math.ceil(results.length / 15)
 
     updateVisibleData()
+  }
 
+  const directSearch = (candidates, searchTerm) => {
+    const hasBooleanOperator = /\b(AND|OR|NOT)\b/i.test(searchTerm) || 
+      /\b[A-Za-z_][A-Za-z0-9_]*\s*:/i.test(searchTerm)
+    if (hasBooleanOperator) {
+        return candidates.filter((item) => matchesBooleanQuery(item, searchTerm))
+    } else {
+        return candidates.filter(item =>
+          Object.values(item).some(value =>
+            value && String(value).toLowerCase().includes(searchTerm)
+          )
+        )
+      }
+  }
+
+  const smartSearch = async (candidates, searchTerm) => {
+    const fuzzyResults = fuzzySearch(candidates, searchTerm)
+
+    if (fuzzyResults.length < 10) {
+      const semanticResults = await semanticSearch(searchTerm)
+      const allowed = new Map(candidates.map(item => [item.id, item]))
+      const combined = [...fuzzyResults]
+      semanticResults.forEach(result => {
+        const candidate = allowed.get(result.id)
+        if (candidate) {
+          combined.push(candidate)
+        }
+      })
+      return [...new Map(combined.map(item => [item.id, item])).values()]
+    }
+
+    return fuzzyResults
+  }
+
+  const fuzzySearch = (candidates, searchTerm) => {
+    const fuseOptions = {
+      keys: [
+        { name: 'tuotenimi', weight: 5 },
+        { name: 'tuotenimi_en', weight: 5 },
+        { name: 'merkki_ja_malli', weight: 3 },
+        { name: 'tay_numero', weight: 4 },
+        { name: 'sarjanumero', weight: 3},
+        { name: 'vastuuhenkilo', weight: 1},
+        { name: 'tilanne', weight: 1 },
+        { name: 'vanha_sijainti', weight: 0.8 },
+        { name: 'toimittaja', weight: 0.8 },
+        { name: 'yksikko', weight: 0.8 },
+        { name: 'kampus', weight: 0.5 },
+        { name: 'rakennus', weight: 0.5 },
+        { name: 'huone', weight: 0.5 },
+        { name: 'lisatieto', weight: 0.2 },
+      ],
+        threshold: 0.2, // 0.0 exact match, 1.0 loose match
+        findAllMatches: true,
+        minMatchCharLength: 3,
+        shouldSort: true,
+        ignoreLocation: true,
+        includeMatches: true,
+    };
+    
+    const fuse = new Fuse(candidates, fuseOptions)
+    const fuseResults = fuse.search(searchTerm)
+
+    return fuseResults.map(r => r.item)
+  }
+
+  const semanticSearch = async (searchTerm) => {
+    try {
+      // Semantic search with filters
+      const semanticRes = await axios.get('/api/instruments/search/', {
+        params: { q: searchTerm },
+        withCredentials: true
+      })
+      const results = semanticRes.data
+      return results
+    } catch (error) {
+      console.error("Error during semantic search fallback:", error)
+      return []
+    }
   }
 
   // Function for data initialization based on active filters
-  const initializePageFromURL = () => {
+  const initializePageFromURL = async () => {
 
     Object.keys(filterValues.value).forEach((key)  => {
       filterValues.value[key] = route.query[key] ?? null
     });
 
     searchTerm.value = route.query.search ?? ''
+    const queryMode = String(route.query.search_mode || '').toLowerCase()
+    searchMode.value = SUPPORTED_SEARCH_MODES.includes(queryMode) ? queryMode : DEFAULT_SEARCH_MODE
 
     const p = route.query.page ? parseInt(route.query.page, 10) : 1
     currentPage.value = Number.isNaN(p) ? 1 : p
 
-    applySearchAndFilter()
+    await applySearchAndFilter()
   }
 
   // Watcher for filter/search/pagination changes
-  watch(() => route.query, (newQuery) => {
+  watch(() => route.query, async (newQuery) => {
     if (route.path !== '/') return
 
     Object.keys(filterValues.value).forEach(key => {
@@ -297,22 +389,33 @@ export const useDataStore = defineStore('dataStore', () => {
     })
 
     searchTerm.value = newQuery.search ?? ''
+    const queryMode = String(newQuery.search_mode || '').toLowerCase()
+    searchMode.value = SUPPORTED_SEARCH_MODES.includes(queryMode) ? queryMode : DEFAULT_SEARCH_MODE
 
     const p = newQuery.page ? parseInt(newQuery.page, 10) : 1
     currentPage.value = Number.isNaN(p) ? 1 : p
 
-    applySearchAndFilter()
+    await applySearchAndFilter()
 
   }, {immediate: false})
+  
+  watch(searchMode, (mode) => {
+    if (!SUPPORTED_SEARCH_MODES.includes(mode)) {
+      searchMode.value = DEFAULT_SEARCH_MODE
+      return
+    }
+    updateURL()
+  })
 
   return { 
-    data, 
+    data,
+    originalData,
     numberOfPages, 
     currentPage, 
     fetchData, 
     filterData, 
     updateVisibleData, 
-    searchData, 
+    searchData,
     deleteObject, 
     updateObject, 
     addObject, 
@@ -323,6 +426,9 @@ export const useDataStore = defineStore('dataStore', () => {
     sortDirection,
     filterValues,
     searchTerm,
-    initializePageFromURL
+    searchMode,
+    initializePageFromURL,
+    locale,
+    updateDuplicateTuotenimiEN
   }
 })

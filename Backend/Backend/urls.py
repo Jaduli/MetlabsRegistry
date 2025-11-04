@@ -23,8 +23,11 @@ from knox import views as knox_views
 urlpatterns = [
     # instrument
     path('api/instruments/', api_views.InstrumentList.as_view()),
+    path('api/instruments/search/', api_views.InstrumentSearch.as_view()),
     path('api/instruments/valueset/<field_name>/', api_views.InstrumentValueSet.as_view()),
-    path('api/instruments/csv/', api_views.InstrumentCSV.as_view()),
+    path('api/instruments/csv/export/', api_views.InstrumentCSVExport.as_view()),
+    path('api/instruments/csv/preview/', api_views.InstrumentCSVPreview.as_view()),
+    path('api/instruments/csv/import/', api_views.InstrumentCSVImport.as_view()),
     path('api/instruments/<pk>/', api_views.InstrumentDetail.as_view()),
     path('api/instruments/<pk>/history/', api_views.InstrumentHistory.as_view()),
     # user
@@ -38,7 +41,8 @@ urlpatterns = [
     path('api/invite/', api_views.GenerateInviteCode.as_view()),
     path('api/change-password/', api_views.ChangePasswordView.as_view()),
     path('api/change-admin-status/', api_views.ChangeAdminStatus.as_view()),
-    path('api/change-active-status/', api_views.ChangeActiveStatus.as_view()),
+    path('api/change-superadmin-status/', api_views.ChangeSuperadminStatus.as_view()),
+    path('api/delete-user/', api_views.DeleteUser.as_view()),
     # services
     path('api/service/', api_views.ServiceValueSet.as_view()),
 ]

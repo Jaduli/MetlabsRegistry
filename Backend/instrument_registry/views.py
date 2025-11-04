@@ -2,7 +2,7 @@ from instrument_registry.models import Instrument, RegistryUser, InviteCode
 from instrument_registry.serializers import InstrumentSerializer, InstrumentCSVSerializer, RegistryUserSerializer
 from instrument_registry.authentication import JSONAuthentication
 from instrument_registry.permissions import IsSameUserOrReadOnly
-from instrument_registry.util import model_to_csv
+from instrument_registry.util import model_to_csv, csv_to_model
 from rest_framework.views import APIView
 from rest_framework import viewsets, generics, permissions
 from rest_framework.response import Response
@@ -10,11 +10,68 @@ from knox import views as knox_views
 from knox.auth import TokenAuthentication
 from django.http import HttpResponse
 from datetime import datetime
-from shutil import copyfileobj
 from knox.views import LoginView as KnoxLoginView
 from django.db.models import Q
 from django.core.exceptions import ValidationError
 from django.contrib.auth.password_validation import validate_password
+import csv
+import io
+from pgvector.django import CosineDistance
+import requests
+from lingua import Language, LanguageDetectorBuilder
+
+# Helper function to check for duplicate instruments
+def check_csv_duplicates(rows):
+    """
+    Check which CSV rows are duplicates and which are new.
+
+    A duplicate is defined as having the same combination of:
+    - tay_numero
+    - tuotenimi
+    - merkki_ja_malli
+
+    Args:
+        rows: List of dictionaries from CSV DictReader
+
+    Returns:
+        tuple: (new_rows, duplicates, invalid_rows, new_count, duplicate_count, invalid_count)
+    """
+    new_rows = []
+    duplicates = []
+    invalid_rows = []
+
+    for row in rows:
+        tay_numero = row.get('tay_numero', '').strip()
+        tuotenimi = row.get('tuotenimi', '').strip()
+        merkki_ja_malli = row.get('merkki_ja_malli', '').strip()
+
+        # Skip rows that don't have tuotenimi OR merkki_ja_malli
+        if not tuotenimi and not merkki_ja_malli:
+            invalid_rows.append({
+                'tay_numero': tay_numero or '-',
+                'tuotenimi': tuotenimi or '-',
+                'merkki_ja_malli': merkki_ja_malli or '-'
+            })
+            continue
+
+        # Check if this exact combination already exists
+        query = Q(
+            tay_numero=tay_numero,
+            tuotenimi=tuotenimi,
+            merkki_ja_malli=merkki_ja_malli
+        )
+        is_duplicate = Instrument.objects.filter(query).exists()
+
+        if is_duplicate:
+            duplicates.append({
+                'tay_numero': tay_numero or '-',
+                'tuotenimi': tuotenimi or '-',
+                'merkki_ja_malli': merkki_ja_malli or '-'
+            })
+        else:
+            new_rows.append(row)
+
+    return new_rows, duplicates, invalid_rows, len(new_rows), len(duplicates), len(invalid_rows)
 
 # Custom authentication class to handle login tokens in HttpOnly cookies
 class CookieTokenAuthentication(TokenAuthentication):
@@ -30,21 +87,21 @@ Instrument related views
 """
 # This view returns all of the instruments in the database.
 class InstrumentList(generics.ListCreateAPIView):
-    queryset = Instrument.objects.all()
+    queryset = Instrument.objects.defer('embedding_en')
     serializer_class = InstrumentSerializer
     authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
 # This view returns a single instrument.
 class InstrumentDetail(generics.RetrieveUpdateDestroyAPIView):
-    queryset = Instrument.objects.all()
+    queryset = Instrument.objects.defer('embedding_en')
     serializer_class = InstrumentSerializer
     authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
 # This view returns the history of a single instrument.
 class InstrumentHistory(generics.RetrieveAPIView):
-    queryset = Instrument.objects.all()
+    queryset = Instrument.objects.defer('embedding_en')
     authentication_classes = [TokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
@@ -66,7 +123,7 @@ class InstrumentHistory(generics.RetrieveAPIView):
             'changes': [
                 {'field': f.name, 'old': None, 'new': getattr(first_record, f.name)}
                 for f in first_record.instance._meta.get_fields()
-                if f.concrete and not f.many_to_many and not f.auto_created
+                if f.concrete and not f.many_to_many and not f.auto_created and f.name != 'embedding_fi' and f.name != 'embedding_en'
             ]
         })
         
@@ -101,23 +158,210 @@ class InstrumentValueSet(APIView):
         if field_name not in field_names:
             return Response({'message': 'no such field'}, status=400)
         unique_values = set()
-        instruments = Instrument.objects.all()
+        instruments = Instrument.objects.defer('embedding_en')
         for i in instruments:
             unique_values.add(getattr(i, field_name))
         return Response({'data': list(unique_values)})
 
+
 # This view returns all the data in Instrument table as a csv file.
-class InstrumentCSV(APIView):
+class InstrumentCSVExport(APIView):
     authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
     def get(self, request):
         now = datetime.now().strftime('%G-%m-%d')
         filename = 'laiterekisteri_' + now + '.csv'
-        source = model_to_csv(InstrumentCSVSerializer, Instrument.objects.all())
-        response = HttpResponse(content_type='text/csv', headers={'Content-Disposition': f'attachment; filename="{filename}"'})
-        copyfileobj(source, response)
+        source = model_to_csv(InstrumentCSVSerializer, Instrument.objects.defer('embedding_en'))
+
+        # Read the CSV content and add UTF-8 BOM for Excel compatibility
+        csv_content = source.read()
+        csv_bytes = '\ufeff' + csv_content  # Add UTF-8 BOM
+
+        response = HttpResponse(csv_bytes.encode('utf-8'), content_type='text/csv; charset=utf-8', headers={'Content-Disposition': f'attachment; filename="{filename}"'})
         return response
+    
+LANGUAGE_DETECTOR = LanguageDetectorBuilder.from_languages(
+    Language.ENGLISH,
+    Language.FINNISH
+).build()
+
+ENGLISH_CONFIDENCE_MIN = 0.60
+CONFIDENCE_MARGIN = 0.10
+    
+def should_translate_to_english(text: str) -> bool:
+    """
+    Decide whether to route the query through the Finnish->English translation step.
+    We translate unless the detector is clearly confident the text is already English.
+    """
+    if not text:
+        return True
+
+    confidence_map = {
+        confidence.language: confidence.value
+        for confidence in LANGUAGE_DETECTOR.compute_language_confidence_values(text)
+    }
+
+    english_conf = confidence_map.get(Language.ENGLISH, 0.0)
+    finnish_conf = confidence_map.get(Language.FINNISH, 0.0)
+
+    is_confident_english = (
+        english_conf >= ENGLISH_CONFIDENCE_MIN and
+        english_conf - finnish_conf >= CONFIDENCE_MARGIN
+    )
+
+    return not is_confident_english
+
+
+# This view validates and previews CSV import before actually importing
+class InstrumentCSVPreview(APIView):
+    authentication_classes = [CookieTokenAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        if 'file' not in request.FILES:
+            return Response({'error': 'No file provided'}, status=400)
+
+        csv_file = request.FILES['file']
+
+        try:
+            # Read and parse CSV
+            content = csv_file.read().decode('utf-8-sig')
+            csv_reader = csv.DictReader(io.StringIO(content), delimiter=';')
+            rows = list(csv_reader)
+
+            if not rows:
+                return Response({'error': 'CSV file is empty'}, status=400)
+
+            # Check for duplicates using shared helper function
+            new_rows, duplicates, invalid_rows, new_count, duplicate_count, invalid_count = check_csv_duplicates(rows)
+
+            return Response({
+                'total_rows': len(rows),
+                'new_count': new_count,
+                'duplicate_count': duplicate_count,
+                'invalid_count': invalid_count,
+                'duplicates': duplicates[:10],  # Show first 10 duplicates
+                'has_more_duplicates': len(duplicates) > 10,
+                'invalid_rows': invalid_rows[:10],  # Show first 10 invalid rows
+                'has_more_invalid': len(invalid_rows) > 10
+            })
+        except Exception as e:
+            return Response({'error': str(e)}, status=400)
+
+
+# This view actually imports the CSV after user confirmation
+class InstrumentCSVImport(APIView):
+    authentication_classes = [CookieTokenAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        if 'file' not in request.FILES:
+            return Response({'error': 'No file provided'}, status=400)
+
+        csv_file = request.FILES['file']
+
+        try:
+            # Read and parse CSV
+            content = csv_file.read().decode('utf-8-sig')
+            csv_reader = csv.DictReader(io.StringIO(content), delimiter=';')
+            rows = list(csv_reader)
+
+            if not rows:
+                return Response({'error': 'CSV file is empty'}, status=400)
+
+            # Filter out duplicates and invalid rows using shared helper function
+            new_rows, duplicates, invalid_rows, new_count, duplicate_count, invalid_count = check_csv_duplicates(rows)
+
+            # Only import if there's new data
+            if not new_rows:
+                return Response({
+                    'success': True,
+                    'imported_count': 0,
+                    'skipped_count': duplicate_count + invalid_count,
+                    'message': 'No new instruments to import (all were duplicates or invalid)'
+                })
+
+            # Clean the data (remove empty values)
+            data = []
+            for row in new_rows:
+                cleaned_row = {k: v for k, v in row.items() if v.strip()}
+                data.append(cleaned_row)
+
+            serializer = InstrumentCSVSerializer(data=data, many=True)
+            if not serializer.is_valid():
+                return Response({'error': serializer.errors}, status=400)
+
+            serializer.save()
+
+            return Response({
+                'success': True,
+                'imported_count': new_count,
+                'skipped_count': duplicate_count,
+                'message': f'Successfully imported {new_count} instruments (skipped {duplicate_count} duplicates)'
+            })
+
+        except Exception as e:
+            return Response({'error': str(e)}, status=400)
+
+# This view returns semantic search results
+class InstrumentSearch(APIView):
+    authentication_classes = [CookieTokenAuthentication]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    def get(self, request):
+        search_term = request.query_params.get('q', None)
+
+        if not search_term:
+            return Response({'message': 'search term not provided'}, status=400)
+
+        # Threshold for search term - search result similarity
+        SIMILARITY_THRESHOLD = 0.30
+
+        try:
+            if should_translate_to_english(search_term): # If Finnish language detected, translate to English
+                response = requests.post(
+                    "http://semantic-search-service:8001/process",
+                    json={"text": search_term},
+                    timeout=5.0
+                )
+                if response.status_code != 200:
+                    return Response({'message': 'error from semantic search service'}, status=500)
+                service_payload = response.json()
+                search_embedding = service_payload.get('embedding_en')
+            else:
+                response = requests.post(
+                    "http://semantic-search-service:8001/embed_en",
+                    json={"text": search_term},
+                    timeout=5.0
+                )
+                if response.status_code != 200:
+                    return Response({'message': 'error from semantic search service'}, status=500)
+                service_payload = response.json()
+                search_embedding = service_payload.get('embedding')
+
+            if not search_embedding:
+                return Response({'message': 'could not generate embedding for search term'}, status=500)
+            
+            # Start with base queryset
+            instruments = Instrument.objects.annotate(
+                distance=CosineDistance('embedding_en', search_embedding)
+            ).filter(distance__lt=SIMILARITY_THRESHOLD).defer('embedding_en')
+
+            instruments = instruments.order_by('distance')[:60]
+
+            serializer = InstrumentSerializer(instruments, many=True)
+            return Response(serializer.data)
+
+        except requests.Timeout:
+            print("Semantic search service request timed out")
+            return Response({'message': 'semantic search service request timed out'}, status=504)
+        except requests.RequestException as e:
+            print(f"Error connecting to semantic search service: {e}")
+            return Response({'message': 'could not connect to semantic search service'}, status=500)
+        except ValueError:
+            print("Semantic search service returned invalid JSON")
+            return Response({'message': 'invalid response from semantic search service'}, status=500)
 
 class ServiceValueSet(APIView):
     authentication_classes = [CookieTokenAuthentication]  # Add your authentication if needed
@@ -128,7 +372,7 @@ class ServiceValueSet(APIView):
             Q(huoltosopimus_loppuu__isnull=False) | 
             Q(seuraava_huolto__isnull=False) | 
             Q(edellinen_huolto__isnull=False)
-        )
+        ).defer('embedding_en')
         serializer = InstrumentSerializer(queryset, many=True)
         return Response(serializer.data)
 
@@ -202,6 +446,11 @@ class ChangePasswordView(APIView):
         except RegistryUser.DoesNotExist:
             return Response({'detail': 'User not found.'}, status=404)
 
+         # only superadmins can change superadmin passwords
+        if (not (request.user != user or request.user.is_staff or request.user.is_superuser)
+            or (user.is_superuser and not request.user.is_superuser)):
+            return Response({'detail': 'Not authorized.'}, status=403)
+
         #try:
         #    validate_password(new_password, user=user)
         #except ValidationError as e:
@@ -212,13 +461,40 @@ class ChangePasswordView(APIView):
 
         return Response({'detail': 'Password updated successfully.'})
 
-# This view allows an admin user to add or remove admin rights to a user.
+# This view allows an superadmin user to add or remove admin rights to a user.
 class ChangeAdminStatus(APIView):
     authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        if not request.user.is_superuser: # only superusers can create new admins
+        if not request.user.is_superuser: # only superadmins can create new admins
+            return Response({'detail': 'Not authorized.'}, status=403)
+
+        user_id = request.data.get('id')
+
+        try:
+            user = RegistryUser.objects.get(pk=user_id)
+        except RegistryUser.DoesNotExist:
+            return Response({'detail': 'User not found.'}, status=404)
+        
+        if user.is_staff:
+            user.is_staff = False
+            user.is_superuser = False
+            user.save()
+            return Response({'message': 'Admin rights removed.', 'newAdminStatus': False})
+
+        else:
+            user.is_staff = True
+            user.save()
+            return Response({'message': 'Admin user created.', 'newAdminStatus': True})
+
+# This view allows a superadmin user to add or remove superadmin rights to a user.
+class ChangeSuperadminStatus(APIView):
+    authentication_classes = [CookieTokenAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        if not request.user.is_superuser: # only superadmins can create new superadmin
             return Response({'detail': 'Not authorized.'}, status=403)
 
         user_id = request.data.get('id')
@@ -232,21 +508,21 @@ class ChangeAdminStatus(APIView):
             user.is_staff = False
             user.is_superuser = False
             user.save()
-            return Response({'message': 'Admin rights removed', 'newAdminStatus': False})
+            return Response({'message': 'Admin rights removed', 'newSuperadminStatus': False})
 
         else:
             user.is_staff = True
             user.is_superuser = True
             user.save()
-            return Response({'message': 'Admin user created', 'newAdminStatus': True})
+            return Response({'message': 'Superadmin user created', 'newSuperadminStatus': True})
 
-# This view allows an admin user to inactivate or activate a user.
-class ChangeActiveStatus(APIView):
+# This view allows a superadmin user to delete a user.
+class DeleteUser(APIView):
     authentication_classes = [CookieTokenAuthentication]
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        if not request.user.is_superuser: # only superusers can inactivate/activate users
+        if not request.user.is_superuser: # only superadmins can delete users
             return Response({'detail': 'Not authorized.'}, status=403)
 
         user_id = request.data.get('id')
@@ -255,16 +531,13 @@ class ChangeActiveStatus(APIView):
             user = RegistryUser.objects.get(pk=user_id)
         except RegistryUser.DoesNotExist:
             return Response({'detail': 'User not found.'}, status=404)
-        
-        if user.is_active:
-            user.is_active = False
-            user.save()
-            return Response({'message': 'User deactivated', 'newActiveStatus': False})
 
-        else:
-            user.is_active = True
-            user.save()
-            return Response({'message': 'User activated', 'newActiveStatus': True})
+        if user == request.user: # prevent self-deletion
+            return Response({'detail': 'You cannot delete your own account.'}, status=400)
+        
+        user.delete()
+
+        return Response({'message': 'User deleted successfully.'})
 
 # These last views should be pretty self explanatory based on their names.
 class Login(knox_views.LoginView):

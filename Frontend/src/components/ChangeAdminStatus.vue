@@ -18,12 +18,14 @@ async function changeAdminValue() {
             withCredentials: true
         });
 
-        props.user.is_superuser = res.data.newAdminStatus;
+        props.user.is_staff = res.data.newAdminStatus;
 
         if (res.data.newAdminStatus) {
           alertStore.showAlert(0, t('message.admin_luotu'));
         }
         else {
+          // api call removes all admin rights
+          props.user.is_superuser = res.data.newAdminStatus; 
           alertStore.showAlert(0, t('message.admin_poistettu'));
         }
     } catch (error) {
@@ -39,15 +41,13 @@ async function changeAdminValue() {
 
 <template>
 <div class="admin-container">
-  <h3>{{t('message.adminteksti')}}</h3>
-  <div class="modal-buttons" v-if="props.user && props.user?.is_superuser">
+  <div class="modal-buttons" v-if="props.user && props.user?.is_staff">
     <button class="btn btn-primary" @click="changeAdminValue">
-      {{ props.user.is_superuser ? t('message.poista_oikeudet') : t('message.anna_oikeudet') }}
-
+      {{ props.user.is_staff ? t('message.poista_oikeudet') : t('message.tee_admin') }}
     </button>
   </div>
     <div class="modal-buttons" v-else>
-    <button class="btn btn-primary" @click="changeAdminValue">{{ t('message.anna_oikeudet') }}
+    <button class="btn btn-primary" @click="changeAdminValue">{{ t('message.tee_admin') }}
     </button>
   </div>
 </div>
@@ -63,7 +63,6 @@ async function changeAdminValue() {
   padding: 1rem;
   box-sizing: border-box;
 }
-
 
 .modal-buttons button {
   margin-top: 1rem;

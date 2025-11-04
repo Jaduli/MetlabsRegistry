@@ -1,35 +1,40 @@
 <script setup>
 import { useDataStore } from '@/stores/data'
-import { computed, ref } from 'vue';
+import { computed, ref, onMounted, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import DetailsOverlay from './DetailsOverlay.vue';
 import { useMediaQuery } from '@vueuse/core';
+import { Modal } from 'bootstrap';
 
 const { t } = useI18n();
 const store = useDataStore();
 const clickedObject = ref({})
 const isMobile = useMediaQuery('(max-width: 768px');
+let modalInstance = null;
 
-// Sarakkeet:
-// Columns:
-const headerToKey = {
-  "Tuotenimi": "tuotenimi",
-  "Merkki ja malli": "merkki_ja_malli",
-  "Yksikkö": "yksikko",
-  "Kampus": "kampus",
-  "Rakennus": "rakennus",
-  "Huone": "huone",
-  "Vastuuhenkilö": "vastuuhenkilo",
-  "Tilanne": "tilanne",
-  "Product Name": "tuotenimi",
-  "Brand and Model": "merkki_ja_malli",
-  "Unit": "yksikko",
-  "Campus": "kampus",
-  "Building": "rakennus",
-  "Room": "huone",
-  "Person in charge": "vastuuhenkilo",
-  "Status": "tilanne"
-}
+onMounted(() => {
+  const modalElement = document.getElementById('dataModal');
+  if (modalElement) {
+    modalInstance = new Modal(modalElement);
+  }
+});
+
+  // Sarakkeet:
+ // Columns:
+ const headerToKey = {
+   "Tuotenimi": "tuotenimi",
+   "Merkki ja malli": "merkki_ja_malli",
+   "Kampus": "kampus",
+   "Huone": "huone",
+   "Vastuuhenkilö": "vastuuhenkilo",
+   "Tilanne": "tilanne",
+   "Product Name": "tuotenimi",
+   "Brand and Model": "merkki_ja_malli",
+   "Campus": "kampus",
+   "Room": "huone",
+   "Person in charge": "vastuuhenkilo",
+   "Status": "tilanne"
+ }
 
 // Lajittelu: mikä sarake ja mikä suunta (asc, desc, none)
 // Sorting: which column and which direction (asc, desc, none)
@@ -37,15 +42,14 @@ const sortColumn = ref('')
 const sortDirection = ref('none')
 // DEMO
 const columnWidths = ref([
-  50,
-  50,
-  50,
-  30,
-  30,
-  45,
-  50,
-  30
-  ]);
+   100, // Tuotenimi
+   100, // Merkki ja malli
+   60, // Kampus
+   60, // Huone
+   100, // Vastuuhenkilö
+   100  // Tilanne
+   ]);
+ 
 
 // Lajittelun hallinta klikkaamalla
 // Toggling sorting by clicking
@@ -114,39 +118,94 @@ const displayedData = computed(() => {
 
 // Handle column resizing
 const startResize = (event, column) => {
-  const startX = event.clientX;
-  const startWidth = columnWidths.value[column];
+  event.preventDefault();
 
-  const onMouseMove = (moveEvent) => {
-    const newWidth = startWidth + (moveEvent.clientX - startX);
-    columnWidths.value[column] = Math.max(newWidth, 25);
+  const tableEl = event.target.closest('table');
+  const minWidth = 40; // px
+  // total columns and current widths
+  const totalCols = columnWidths.value.length;
+  const totalCurrent = columnWidths.value.reduce((s, w) => s + (Number(w) || 0), 0);
+  const initialWidth = Number(columnWidths.value[column]) || 120;
+  const tableWidth = tableEl ? tableEl.clientWidth : window.innerWidth;
+
+  // compute a conservative max width so other columns won't shrink below minWidth
+  const minOtherTotal = Math.max(0, (totalCols - 1) * minWidth);
+  const maxWidthCap = Math.max(minWidth + 50, Math.min(800, tableWidth - minOtherTotal));
+
+  let currentWidth = initialWidth;
+  let lastClientX = event.clientX;
+
+  // disable text selection while dragging
+  const prevUserSelect = document.body.style.userSelect;
+  const prevCursor = document.body.style.cursor;
+  document.body.style.userSelect = 'none';
+  document.body.style.cursor = 'col-resize';
+
+  // pointer capture if available keeps events consistent
+  try {
+    if (event.pointerId && event.target && event.target.setPointerCapture) {
+      event.target.setPointerCapture(event.pointerId);
+    }
+  } catch (e) { /* ignore */ }
+
+  const onMove = (moveEvent) => {
+    // prefer movementX, fallback to delta of clientX
+    const clientX = moveEvent.clientX;
+    const dx = typeof moveEvent.movementX === 'number' ? moveEvent.movementX : (clientX - lastClientX);
+    lastClientX = clientX;
+
+    currentWidth = Math.round(currentWidth + dx);
+    if (currentWidth < minWidth) currentWidth = minWidth;
+    if (currentWidth > maxWidthCap) currentWidth = maxWidthCap;
+
+    // update reactive widths
+    columnWidths.value.splice(column, 1, currentWidth);
   };
 
-  const onMouseUp = () => {
-    document.removeEventListener("mousemove", onMouseMove);
-    document.removeEventListener("mouseup", onMouseUp);
+  const onUp = () => {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+
+    try {
+      if (event.pointerId && event.target && event.target.releasePointerCapture) {
+        event.target.releasePointerCapture(event.pointerId);
+      }
+    } catch (e) { /* ignore */ }
+
+    // restore styles
+    document.body.style.userSelect = prevUserSelect;
+    document.body.style.cursor = prevCursor;
+
+    // persist widths
+    try { sessionStorage.setItem('dataColumnWidths', JSON.stringify(columnWidths.value)); } catch (e) {}
   };
 
-  document.addEventListener("mousemove", onMouseMove);
-  document.addEventListener("mouseup", onMouseUp);
+  document.addEventListener('pointermove', onMove, { passive: false });
+  document.addEventListener('pointerup', onUp);
 };
-
-const openOverlay = (item) => {
-  clickedObject.value = { ...item }
-}
-
-const handleUpdateItem = (updatedItem) => {
-  store.updateObject(updatedItem);
-  clickedObject.value = updatedItem
-}
-
-const handleDeleteItem = (itemId) => {
-  store.deleteObject(itemId);
-}
-
-defineExpose({
-  openOverlay
-});
+ 
+ const openOverlay = async (item) => {
+   clickedObject.value = { ...item }
+   await nextTick()
+   const modalElement = document.getElementById('dataModal');
+   const isAlreadyOpen = modalElement?.classList.contains('show');
+   if (!isAlreadyOpen && modalInstance) {
+     modalInstance.show();
+   }
+ }
+ 
+ const handleUpdateItem = (updatedItem) => {
+   store.updateObject(updatedItem);
+   clickedObject.value = updatedItem
+ }
+ 
+ const handleDeleteItem = (itemId) => {
+   store.deleteObject(itemId);
+ }
+ 
+ defineExpose({
+   openOverlay
+ });
 </script>
 
 <template>
@@ -171,7 +230,7 @@ defineExpose({
 
                 <i :class="getSortClass(key)" @click.stop="toggleSort(key)"></i>
               </div>
-              <span class="resizer" @mousedown="startResize($event, index)"></span>
+              <span class="resizer" @pointerdown="startResize($event, index)"></span>
             </th>
           </tr>
         </thead>
@@ -180,19 +239,13 @@ defineExpose({
           <tr v-for="(item, index) in displayedData" @click="openOverlay(item)" data-bs-toggle="modal"
             data-bs-target="#dataModal" :key="index">
             <td>
-              {{ item.tuotenimi }}
+              {{ store.locale === 'fi' ? item.tuotenimi : item.tuotenimi_en }}
             </td>
             <td>
               {{ item.merkki_ja_malli }}
             </td>
             <td>
-              {{ item.yksikko }}
-            </td>
-            <td>
               {{ item.kampus }}
-            </td>
-            <td>
-              {{ item.rakennus }}
             </td>
             <td>
               {{ item.huone }}
@@ -211,8 +264,6 @@ defineExpose({
 </template>
 
 <style scoped>
-
-
 .sort-wrapper {
   width: 100%;
   display: flex;
@@ -243,7 +294,7 @@ td {
 th {
   background-color: var(--bs-secondary-bg-subtle);
   position: sticky;
-  top: calc(var(--header-height) + 56px);
+  top: calc(var(--header-height) + var(--actions-wrapper-height));
   z-index: 1;
 }
 
@@ -338,5 +389,16 @@ tbody tr:last-child td:last-child {
 
 .header-text {
   cursor: pointer;
+}
+
+.resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  background: transparent;
+  z-index: 1000;
 }
 </style>

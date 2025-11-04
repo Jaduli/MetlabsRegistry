@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue';
 import TokenOverlay from '@/components/TokenOverlay.vue';
 import UserData from '@/components/UserData.vue';
+import Pagination from '@/components/Pagination.vue';
 import { useDataStore } from '@/stores/data';
 import { useUserStore } from '@/stores/user';
 import { useI18n } from 'vue-i18n';
@@ -40,8 +41,10 @@ onMounted(async () => {
       <Search
         :searchFunction="userStore.searchData"
         searchType="user"
+        class="search"
       />
       <UserData />
+      <Pagination :store="userStore" />
     </div>
   </div>
 </template>
@@ -61,5 +64,9 @@ onMounted(async () => {
 .user-search-component {
   margin-bottom: 5px;
   margin-left: -10px;
+}
+
+.search {
+  max-width: 600px;
 }
 </style>

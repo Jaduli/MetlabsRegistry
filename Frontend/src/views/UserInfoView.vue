@@ -2,8 +2,9 @@
 import axios from 'axios';
 import UserInfo from '@/components/UserInfo.vue';
 import ChangeAdminStatus from '@/components/ChangeAdminStatus.vue';
-import ChangeActiveStatus from '@/components/ChangeActiveStatus.vue';
-import PasswordOverlay from '@/components/PasswordOverlay.vue';
+import ChangeSuperadminStatus from '@/components/ChangeSuperadminStatus.vue';
+import DeleteUser from '@/components/DeleteUser.vue';
+import ChangePassword from '@/components/ChangePassword.vue';
 import { useDataStore } from '@/stores/data';
 import { useUserStore } from '@/stores/user';
 import { useAlertStore } from '@/stores/alert';
@@ -29,6 +30,9 @@ async function fetchUser(id) {
     })
     user.value = res.data;
   } catch (error) {
+        if (!dataStore.user.is_staff) {
+          return; // non-admins should not see error if user not found
+        }
         if (error.response && error.response.data && error.response.data.detail) {
             alertStore.showAlert(1, t('message.virhe') + error.response.data.detail);
         }
@@ -57,12 +61,12 @@ watch(
 <template>
   <!-- Nothing is rendered on screen until loading state is false -->
   <main v-if="!loading">
-    <template v-if="dataStore.isLoggedIn && userStore.user && 
-    ( userStore.user.id === user?.id ||  userStore.user.is_superuser )">
+    <template v-if="dataStore.isLoggedIn && userStore.user && user &&
+    ( userStore.user.id === user.id || userStore.user.is_staff || userStore.user.is_superuser )">
       <h2 class="text-center"> {{ t('message.kayttaja_tietoja') }} </h2>
 
         <!-- Warning for admins editing someone else's information -->
-        <div v-if="userStore.user && user && userStore.user.is_superuser && 
+        <div v-if="userStore.user && user && 
         userStore.user.id !== user.id" class="admin-warning">
         {{ t('message.tietojen_muokkaus_varoitus') }}
         </div>
@@ -71,18 +75,29 @@ watch(
         <UserInfo :user="user"/>
       </div>
       
-      <div class="password-container">
-          <PasswordOverlay :user="user"/>
+      <div class="change-password" v-if="userStore.user && user &&  
+       ( userStore.user.id === user.id || userStore.user.is_superuser || !user.is_superuser )">
+        <ChangePassword :user="user"/>
       </div>
       
 
-      <div class="make-admin" v-if=" userStore.user && user &&  userStore.user.is_superuser && 
-       userStore.user.id !== user.id">
+      <h3 class="control-text" v-if="userStore.user && user &&  userStore.user.is_superuser && userStore.user.id !== user.id">
+        {{t('message.adminteksti')}}
+      </h3>
+      <div class="make-admin" v-if="userStore.user && user &&  userStore.user.is_superuser && 
+       userStore.user.id !== user.id && !user.is_superuser">
         <ChangeAdminStatus :user="user"/>
       </div>
-      <div v-if=" userStore.user && user &&  userStore.user.is_superuser &&  userStore.user.id !== user.id" class="change-active">
-        <ChangeActiveStatus :user="user"/>
+      <div class="make-superadmin" v-if=" userStore.user && user &&  userStore.user.is_superuser && 
+       userStore.user.id !== user.id">
+        <ChangeSuperadminStatus :user="user"/>
       </div>
+      <div v-if=" userStore.user && user &&  userStore.user.is_superuser &&  userStore.user.id !== user.id" class="delete-user">
+        <DeleteUser :user="user"/>
+      </div>
+    </template>
+    <template v-else-if="userStore.user && !user &&  userStore.user.is_superuser">
+      <h1 class="text-center"> {{ t('message.kayttajaa_ei_olemassa') }} </h1>
     </template>
     <template v-else>
       <h1 class="text-center"> {{ t('message.admin_ei_oikeuksia') }} </h1>
@@ -112,10 +127,8 @@ main {
   box-sizing: border-box;
 }
 
-
-
-.make-admin {
- 
+.control-text {
+  margin-left: 30%;
 }
 
 .admin-warning {
@@ -127,7 +140,6 @@ main {
   background-color: #dc3545;
   color:#f4f4f8;
   border-radius: 4px;
-
 }
 
 
