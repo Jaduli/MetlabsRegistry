@@ -1,3 +1,19 @@
+# Most notable features made by Jade Pitkänen
+- User management
+  - Admin/superadmin rights
+  - User deletion
+  - Change user passwords
+- Table sorting
+- Frontend style improvements (for user management page)
+- Backend admin checks
+- Tests for change password feature
+- Minor features such as redirect to front page on logout & frontend error messages
+
+I worked mainly on the backend but also added features to frontend components. Example backend 
+code can be found in Backend/instrument_registry/views in functions ChangePassword to DeleteUser. 
+Example frontend code can be found in Frontend/src/components/DeleteUser.vue.
+
+
 # Instrument Registry for METLAB
 
 A Django REST API backend with Vue.js frontend for managing laboratory equipment inventory.
